@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import type { Benefit, PayMode, Plan, QuoteResult } from '../../shared/types.ts';
-import { ageOn, money, STATES, type Draft } from '../form.ts';
+import type { Benefit, Handoff, PayMode, Plan, QuoteResult } from '../../shared/types.ts';
+import { ageOn, money, STATES, toInput, type Draft } from '../form.ts';
 
 const PAY: [PayMode, string, string][] = [
   ['month', 'Monthly', 'a month'],
@@ -44,6 +44,18 @@ export function Plans({ draft, result, onEdit, notice }: {
   ].join(', ');
   const coverage = `$${Number(draft.coverage).toLocaleString('en-US')}`;
 
+  const [applied, setApplied] = useState<{ plan: Plan; extension: boolean } | null>(null);
+
+  function apply(plan: Plan) {
+    const { conditions: _health, ...basics } = toInput(draft);
+    const client: Handoff = { ...basics, plan: { carrier: plan.carrier, name: plan.name } };
+    // The extension marks our page when it is installed and listens for this message.
+    const extension = document.documentElement.hasAttribute('data-quote-autofill');
+    if (extension) window.postMessage({ type: 'quote-autofill:handoff', client }, location.origin);
+    if (plan.portalUrl) window.open(plan.portalUrl, '_blank', 'noopener');
+    setApplied({ plan, extension });
+  }
+
   const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 
   return (
@@ -67,6 +79,16 @@ export function Plans({ draft, result, onEdit, notice }: {
 
       {notice && <p className="notice" role="status">{notice}</p>}
 
+      <div role="status">
+        {applied && (
+          <p className={applied.extension ? 'notice good' : 'notice'}>
+            {applied.extension
+              ? `${name || 'This client'} is ready in the autofill extension. ${applied.plan.portalUrl ? `${applied.plan.carrier}'s agent site opened in a new tab: sign in` : `Open ${applied.plan.carrier}'s agent site, sign in`}, go to the application page, then click the Quote Autofill icon and choose "Fill this page".`
+              : `The autofill extension was not found in this browser, so nothing will be filled in for you.${applied.plan.portalUrl ? ` ${applied.plan.carrier}'s agent site opened in a new tab.` : ''} Install the extension, reload this page and click Apply again.`}
+          </p>
+        )}
+      </div>
+
       <div className="columns">
         <div className="main-col">
           <div className="list-head">
@@ -81,7 +103,7 @@ export function Plans({ draft, result, onEdit, notice }: {
             </p>
           )}
           {shown.map((plan, i) => (
-            <PlanCard key={plan.id} plan={plan} price={plan.prices[pay]!} payLabel={payLabel} coverage={coverage} lowest={i === 0} />
+            <PlanCard key={plan.id} plan={plan} price={plan.prices[pay]!} payLabel={payLabel} coverage={coverage} lowest={i === 0} onApply={() => apply(plan)} />
           ))}
 
           {result.declined.length > 0 && (
@@ -140,7 +162,8 @@ export function Plans({ draft, result, onEdit, notice }: {
   );
 }
 
-function PlanCard({ plan, price, payLabel, coverage, lowest }: {
+function PlanCard({ plan, price, payLabel, coverage, lowest, onApply }: {
+  onApply: () => void;
   plan: Plan;
   price: number;
   payLabel: string;
@@ -175,11 +198,9 @@ function PlanCard({ plan, price, payLabel, coverage, lowest }: {
         <span className="price">{money(price)}</span>
         <span className="muted small">{payLabel}, {coverage}</span>
       </div>
-      {plan.portalUrl && (
-        <a className="btn primary" href={plan.portalUrl} target="_blank" rel="noopener noreferrer">
-          Apply<span className="sr-only"> with {plan.carrier}, opens the carrier's agent site in a new tab</span>
-        </a>
-      )}
+      <button type="button" className="btn primary" onClick={onApply}>
+        Apply<span className="sr-only"> with {plan.carrier}{plan.portalUrl ? ", opens the carrier's agent site in a new tab" : ''}</span>
+      </button>
     </article>
   );
 }

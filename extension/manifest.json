@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Quote Autofill",
+  "version": "0.1.0",
+  "description": "Fills a carrier application with the client details you already entered in the quoting platform.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "action": { "default_popup": "popup.html", "default_title": "Quote Autofill" },
+  "background": { "service_worker": "dist/background.js" },
+  "content_scripts": [
+    {
+      "matches": ["http://localhost/*", "http://127.0.0.1/*", "https://your-platform-domain.example/*"],
+      "js": ["dist/platform.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

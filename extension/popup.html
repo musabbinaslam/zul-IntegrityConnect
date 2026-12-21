@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Quote Autofill</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Quote Autofill</h1>
+      <section id="empty" hidden>
+        <p>No client is ready to fill.</p>
+        <p class="muted">In the quoting platform, open a client's plans and click Apply. Then come back to the carrier's application page and open this again.</p>
+      </section>
+      <section id="ready" hidden>
+        <p class="label">Client</p>
+        <p id="client" class="strong"></p>
+        <p id="plan" class="muted"></p>
+        <button id="fill" type="button" class="primary">Fill this page</button>
+        <div id="result" role="status"></div>
+        <button id="clear" type="button" class="link">Clear this client</button>
+      </section>
+    </main>
+    <script src="dist/popup.js"></script>
+  </body>
+</html>

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Practice application (not a real carrier)</title>
+    <style>
+      body { font: 15px/1.5 system-ui, sans-serif; max-width: 720px; margin: 32px auto; padding: 0 16px; color: #1b1b1b; }
+      fieldset { margin: 0 0 20px; padding: 16px; border: 1px solid #c9c9c9; border-radius: 6px; }
+      legend { font-weight: 600; padding: 0 6px; }
+      .row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+      .row > div { flex: 1 1 180px; display: flex; flex-direction: column; gap: 4px; }
+      input:not([type="radio"]), select { height: 36px; padding: 0 8px; font: inherit; }
+      table td { padding: 4px 12px 4px 0; }
+      .note { background: #fff4d6; padding: 10px 14px; border-radius: 6px; }
+    </style>
+  </head>
+  <body>
+    <h1>Practice application</h1>
+    <p class="note">This is a made-up form for trying the autofill extension. It is written in several different styles on purpose, the way real carrier sites differ.</p>
+    <form onsubmit="return false">
+      <fieldset>
+        <legend>Proposed insured</legend>
+        <div class="row">
+          <div><label for="fn">First Name *</label><input id="fn" name="txtInsuredFirstName" /></div>
+          <div><label for="mi">Middle Name</label><input id="mi" name="txtInsuredMiddleName" /></div>
+          <div><label for="ln">Last Name *</label><input id="ln" name="txtInsuredLastName" /></div>
+        </div>
+        <div class="row">
+          <div><label for="dob">Date of Birth (MM/DD/YYYY)</label><input id="dob" name="insured_dob" /></div>
+          <div><label for="age">Age</label><input id="age" name="issueAge" type="number" /></div>
+          <div>
+            <label for="st">State</label>
+            <select id="st" name="residentState">
+              <option value="">Select</option><option value="44">Tennessee</option><option value="45">Texas</option><option value="46">Utah</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div><label for="ssn">Social Security Number</label><input id="ssn" name="ssn" /></div>
+          <div><label for="em">Email</label><input id="em" name="email" type="email" /></div>
+          <div><label for="pob">State of Birth</label><input id="pob" name="birthState" /></div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Date of birth</legend>
+        <div class="row">
+          <div><label for="bm">Month</label><select id="bm" name="bm"><option value="">--</option><option>July</option><option>August</option><option>September</option></select></div>
+          <div><label for="bd">Day</label><input id="bd" name="bd" /></div>
+          <div><label for="by">Year</label><input id="by" name="by" /></div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Gender</legend>
+        <label><input type="radio" name="gender" value="1" /> Male</label>
+        <label><input type="radio" name="gender" value="2" /> Female</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Have you used tobacco or nicotine in the last 12 months?</legend>
+        <label><input type="radio" name="q_tob" value="Y" /> Yes</label>
+        <label><input type="radio" name="q_tob" value="N" /> No</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Build and coverage</legend>
+        <table>
+          <tr><td>Height (ft)</td><td><input name="hf" size="3" /></td><td>Height (in)</td><td><input name="hi" size="3" /></td></tr>
+          <tr><td>Weight (lbs)</td><td><input name="wt" size="5" /></td><td>Face Amount</td><td><input name="faceAmt" value="10000" size="8" /></td></tr>
+        </table>
+      </fieldset>
+
+      <fieldset>
+        <legend>Beneficiary</legend>
+        <div class="row">
+          <div><label for="bfn">First Name</label><input id="bfn" name="benFirstName" /></div>
+          <div><label for="bln">Last Name</label><input id="bln" name="benLastName" /></div>
+          <div><label for="bst">State</label><select id="bst" name="benState"><option value="">Select</option><option>Texas</option></select></div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Agent sign-in</legend>
+        <div class="row">
+          <div><label for="un">Username</label><input id="un" name="username" /></div>
+          <div><label for="pw">Password</label><input id="pw" name="password" type="password" /></div>
+        </div>
+      </fieldset>
+      <button type="submit">Submit application</button>
+    </form>
+  </body>
+</html>

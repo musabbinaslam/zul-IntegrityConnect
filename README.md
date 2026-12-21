@@ -52,6 +52,30 @@ npm start
 
 `npm start` serves both the API and the built front end on `PORT` (default 3001). It refuses to start unless Firebase is configured, so the app is never public without sign-in. Put it behind HTTPS.
 
+## Autofill extension
+
+The `extension/` folder is a Chrome and Edge extension. When the agent clicks **Apply** on a plan, the platform hands the client's basic details to the extension. On the carrier's application page the agent clicks the extension icon and **Fill this page**.
+
+Build it:
+
+```bash
+npm run build:extension
+```
+
+Install it for testing: open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the `extension` folder. Try it on the practice form at `extension/demo/carrier-form.html`.
+
+Before using it with the deployed platform, replace `https://your-platform-domain.example/*` in `extension/manifest.json` with the platform's real address and rebuild.
+
+How it behaves:
+
+- It fills name, date of birth, age, state, sex, tobacco, height, weight and coverage amount. Health answers are not handed over or filled.
+- It only fills empty fields, never submits, and lists what it filled and what it left alone.
+- It leaves alone anything about another person (beneficiary, owner, payor, agent) and never touches passwords, SSN, email, phone, address or payment fields.
+- It can only read a carrier page at the moment the agent clicks **Fill this page** on that tab. It has no standing access to any carrier site and never sees carrier logins.
+- The client is held in memory only, for at most two hours, and is wiped when the browser closes or the agent clicks **Clear this client**.
+
+Field matching is general (it reads labels and field names), so it has not been checked against any real carrier application. Where a carrier's form is not recognised, add exact mappings in `extension/src/carriers.ts`; the file explains how.
+
 ## Checks
 
 ```bash
@@ -76,6 +100,9 @@ npm run typecheck
 | `src/pages/Quote.tsx`, `NewQuote.tsx` | New quote screen and saving |
 | `src/pages/Plans.tsx` | Compare plans screen |
 | `shared/types.ts` | Types used by both sides |
+| `extension/src/match.ts` | Decides which client detail a carrier field is asking for |
+| `extension/src/fill.ts` | Fills the carrier page |
+| `extension/src/carriers.ts` | Exact per-carrier field mappings (empty for now) |
 | `scripts/csg_trial_test.py` | Standalone script from the CSG trial |
 
 ## Not built yet
@@ -83,4 +110,4 @@ npm run typecheck
 - Dashboard, medical profile tabs (prescriptions, providers, pharmacy), documents.
 - Medication search, Term and IUL quoting, plan details, side-by-side compare.
 - Form builder and the client-facing form.
-- Carrier hand-off: **Apply** opens the carrier's agent site; the autofill extension comes later.
+- Per-carrier field mappings for the extension, and publishing it to the Chrome Web Store.

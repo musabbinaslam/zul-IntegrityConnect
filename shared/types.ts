@@ -121,3 +121,17 @@ export interface AppConfig {
   firebase: { apiKey: string; authDomain: string; projectId: string; appId: string } | null;
   authEmulator: string | null;
 }
+
+/** What the platform hands to the autofill extension when the agent clicks Apply. */
+export interface Handoff {
+  firstName: string;
+  lastName: string;
+  dob: string; // YYYY-MM-DD
+  state: string; // two-letter code
+  sex: 'M' | 'F';
+  tobacco: boolean;
+  heightIn: number;
+  weightLb: number;
+  coverage: number; // dollars
+  plan: { carrier: string; name: string } | null;
+}

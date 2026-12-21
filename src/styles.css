@@ -159,3 +159,5 @@ tbody tr:hover { background: var(--ground); }
 .side-col.wide { flex-basis: 280px; }
 .rows li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 12px 0; border-top: 1px solid var(--line); }
 .confirm { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; }
+
+.notice.good { background: var(--accent-tint); color: var(--accent-dark); }
