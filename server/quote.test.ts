@@ -109,4 +109,14 @@ describe('normalizeRates', () => {
       ['Height is above maximum allowed height.'],
     ]);
   });
+
+  it('lists plans CSG could not decide on with the declined ones', () => {
+    const result = normalizeRates(
+      { eligible: [], ineligible: [], unknown: [{ name: 'Maybe Plan', type: 'LEVEL', uw_type: 'SIMPLIFIED', carrier_id: 9 }] } as never,
+      new Map(),
+    );
+    expect(result.declined).toEqual([
+      { carrier: 'Carrier 9', name: 'Maybe Plan', benefit: 'Level', reasons: ['Eligibility not known. Check with the carrier.'] },
+    ]);
+  });
 });

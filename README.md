@@ -29,6 +29,8 @@ Open http://localhost:5173.
 
 Put the CSG key in `.env` as `CSG_API_KEY`. Without a key the app runs on made-up sample data and says so on the plans screen. The key is only read by the server and is never sent to the browser. Do not commit `.env`.
 
+A demo key allows 50 requests in total. Set `CSG_REQUEST_LIMIT=50` in `.env` and the app counts every request, shows the count on the plans screen, and stops before the key runs out. Carriers, health questions, condition searches and repeated quotes are kept in `.cache/` so restarting the server does not spend requests again. The first real quote costs about ten requests (it loads the carrier list); later ones cost one or two.
+
 ## Set up Firebase
 
 Until this is done the app runs in **local mode**: no sign-in, clients kept in memory only, and the server only answers requests from the same machine.

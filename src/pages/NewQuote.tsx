@@ -227,7 +227,7 @@ export function ConditionSearch({ taken, onAdd, search = searchConditions }: {
 
   useEffect(() => {
     setError(null);
-    if (term.trim().length < 2) {
+    if (term.trim().length < 3) {
       setResults(null);
       return;
     }
@@ -238,7 +238,7 @@ export function ConditionSearch({ taken, onAdd, search = searchConditions }: {
         .catch((err) => {
           if (!abort.signal.aborted) setError(err.message);
         });
-    }, 300);
+    }, 600);
     return () => {
       clearTimeout(timer);
       abort.abort();

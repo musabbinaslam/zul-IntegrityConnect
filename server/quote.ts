@@ -40,6 +40,8 @@ interface CsgRate {
 export interface CsgRatesResponse {
   eligible?: CsgRate[];
   ineligible?: CsgRate[];
+  /** Plans CSG could not decide on. */
+  unknown?: CsgRate[];
 }
 
 const STATE = /^[A-Z]{2}$/;
@@ -151,6 +153,12 @@ export function normalizeRates(
     .filter((plan) => plan.prices.month !== undefined)
     .sort((a, b) => a.prices.month! - b.prices.month!);
 
+  const undecided = (response.unknown ?? []).map((rate) => ({
+    carrier: carrierName(rate.carrier_id),
+    name: rate.name,
+    benefit: benefit(rate),
+    reasons: rate.reason?.messages?.length ? rate.reason.messages : ['Eligibility not known. Check with the carrier.'],
+  }));
   const declined: DeclinedPlan[] = (response.ineligible ?? [])
     .map((rate) => ({
       carrier: carrierName(rate.carrier_id),
@@ -158,6 +166,7 @@ export function normalizeRates(
       benefit: benefit(rate),
       reasons: reasons(rate.reason),
     }))
+    .concat(undecided)
     .sort((a, b) => a.carrier.localeCompare(b.carrier) || a.name.localeCompare(b.name));
 
   return { eligible, declined, sample };

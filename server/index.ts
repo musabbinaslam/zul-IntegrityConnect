@@ -7,7 +7,7 @@ import { appConfig, localMode, requireUser, store } from './auth.ts';
 import { parseClientBody } from './clients.ts';
 import { defaultForm, parseFormBody, parseSubmission } from './forms.ts';
 import { allow } from './ratelimit.ts';
-import { CsgError, fetchCarriers, fetchQuestions, fetchRates, hasKey, searchConditions } from './csg.ts';
+import { CsgError, fetchCarriers, fetchQuestions, fetchRates, hasKey, searchConditions, usage } from './csg.ts';
 import { buildRatesRequest, normalizeRates, validateInput } from './quote.ts';
 import { sampleCarriers, sampleConditions, sampleQuestions, sampleRates } from './sample.ts';
 
@@ -219,7 +219,8 @@ app.post(
       return;
     }
     const [rates, carriers] = await Promise.all([fetchRates(buildRatesRequest(input)), fetchCarriers()]);
-    res.json(normalizeRates(rates, carriers));
+    const { used, limit } = usage();
+    res.json({ ...normalizeRates(rates, carriers), ...(limit ? { usage: { used, limit } } : {}) });
   }),
 );
 

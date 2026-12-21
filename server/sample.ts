@@ -42,7 +42,7 @@ const PLANS = [
 export function sampleRates(input: QuoteInput): CsgRatesResponse {
   const thousands = input.coverage / 1000;
   const factor = input.tobacco ? 1.4 : 1;
-  const out: Required<CsgRatesResponse> = { eligible: [], ineligible: [] };
+  const out: Required<CsgRatesResponse> = { eligible: [], ineligible: [], unknown: [] };
   for (const { per1000, declinesFor, ...plan } of PLANS) {
     const hit = input.conditions.find((c) => declinesFor.includes(c.categoryId));
     if (hit) {

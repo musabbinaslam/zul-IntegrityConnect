@@ -6,3 +6,4 @@ dist/
 *service-account*.json
 *firebase-adminsdk*.json
 extension/dist/
+.cache/

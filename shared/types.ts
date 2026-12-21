@@ -55,6 +55,8 @@ export interface QuoteResult {
   declined: DeclinedPlan[];
   /** True when the server has no CSG key and answered with sample data. */
   sample: boolean;
+  /** CSG requests spent so far, sent only when CSG_REQUEST_LIMIT is set. */
+  usage?: { used: number; limit: number };
 }
 
 export interface Condition {

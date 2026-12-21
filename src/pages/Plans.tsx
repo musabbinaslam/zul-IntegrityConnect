@@ -77,6 +77,12 @@ export function Plans({ draft, result, onEdit, notice }: {
         </p>
       )}
 
+      {result.usage && (
+        <p className="notice" role="status">
+          Test key: {result.usage.used} of {result.usage.limit} CSG requests used.
+        </p>
+      )}
+
       {notice && <p className="notice" role="status">{notice}</p>}
 
       <div role="status">
