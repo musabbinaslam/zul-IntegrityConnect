@@ -319,7 +319,12 @@ app.post(
       res.json(normalizeRates(sampleRates(input), sampleCarriers, true));
       return;
     }
-    const [rates, carriers] = await Promise.all([fetchRates(buildRatesRequest(input)), fetchCarriers()]);
+    const rates = await fetchRates(buildRatesRequest(input));
+    // Without the carrier list the plans still show, named by carrier number.
+    const carriers = await fetchCarriers().catch((err) => {
+      console.error('Carrier list failed:', err instanceof Error ? err.message : err);
+      return new Map();
+    });
     const { used, limit } = usage();
     res.json({ ...normalizeRates(rates, carriers), ...(limit ? { usage: { used, limit } } : {}) });
   }),

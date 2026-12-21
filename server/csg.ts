@@ -87,7 +87,14 @@ export async function fetchCarriers(): Promise<Map<number, CsgCarrier>> {
   }
   const all = new Map<number, CsgCarrier>();
   for (let page = 1; page <= 30; page++) {
-    const items = await call<CsgCarrier[]>('GET', `/fex/carriers?page=${page}&sort_on_name=true`);
+    let items: CsgCarrier[];
+    try {
+      items = await call<CsgCarrier[]>('GET', `/fex/carriers?page=${page}&sort_on_name=true`);
+    } catch (err) {
+      // CSG answers with an error, not an empty page, when asked for a page past the last one.
+      if (page > 1 && err instanceof CsgError && err.status >= 400 && err.status < 500 && err.status !== 429) break;
+      throw err;
+    }
     if (!Array.isArray(items) || items.length === 0) break;
     const before = all.size;
     for (const item of items) all.set(item.id, item);
