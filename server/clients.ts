@@ -8,7 +8,7 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | nul
   return allowed.includes(value as T) ? (value as T) : null;
 }
 
-function parseConditions(value: unknown): SavedCondition[] | null {
+export function parseConditions(value: unknown): SavedCondition[] | null {
   if (!Array.isArray(value) || value.length > 30) return null;
   const out: SavedCondition[] = [];
   for (const item of value) {

@@ -54,7 +54,7 @@ export function ClientProfile() {
             <p className="muted">{[age, stateName].filter((x) => x !== null && x !== undefined).join(', ') || 'Intake not finished'}</p>
           </div>
         </div>
-        <Link className="btn primary" to={`/quote/${client.id}`}>{client.lastQuote ? 'Quote again' : 'Finish intake'}</Link>
+        <Link className="btn primary" to={`/quote/${client.id}`}>{client.lastQuote ? 'Quote again' : client.intake ? 'Review and quote' : 'Finish intake'}</Link>
       </header>
 
       <div className="columns">
@@ -73,6 +73,22 @@ export function ClientProfile() {
               <p className="muted">Not quoted yet.</p>
             )}
           </section>
+          {client.intake && (
+            <section className="card pad">
+              <h2>From the client's form</h2>
+              <p className="muted">Filled in "{client.intake.formName}" on {shortDate(client.intake.at)}.</p>
+              {client.intake.extra.length > 0 && (
+                <ul className="rows">
+                  {client.intake.extra.map((item, i) => (
+                    <li key={i}>
+                      <span className="muted">{item.label}</span>
+                      <span>{item.value}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
           <section className="card pad">
             <h2>Conditions ({d.conditions.length})</h2>
             {d.conditions.length === 0 ? (

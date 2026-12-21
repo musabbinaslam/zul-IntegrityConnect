@@ -109,7 +109,16 @@ export interface ClientBody {
   lastQuote: LastQuote | null;
 }
 
+/** Set when the client came in through a form the agent sent. */
+export interface Intake {
+  formName: string;
+  at: string;
+  /** Answers to the agent's own questions, which are not part of a quote. */
+  extra: { label: string; value: string }[];
+}
+
 export interface ClientRecord extends ClientBody {
+  intake?: Intake | null;
   id: string;
   createdAt: string;
   updatedAt: string;
@@ -134,4 +143,45 @@ export interface Handoff {
   weightLb: number;
   coverage: number; // dollars
   plan: { carrier: string; name: string } | null;
+}
+
+// ---- Forms the agent builds and sends to clients ----
+
+/** Fields that feed the quote directly. */
+export type StandardKey = 'firstName' | 'lastName' | 'dob' | 'state' | 'sex' | 'tobacco' | 'coverage' | 'build' | 'conditions';
+/** The agent's own questions. Answers are kept on the client but do not affect quotes. */
+export type CustomType = 'text' | 'yesno' | 'dropdown' | 'date';
+
+export interface FormField {
+  id: string;
+  /** A StandardKey, or "custom". */
+  key: StandardKey | 'custom';
+  type?: CustomType; // custom fields only
+  label: string;
+  required: boolean;
+  options?: string[]; // dropdown only
+}
+
+export interface FormDef {
+  name: string;
+  fields: FormField[];
+}
+
+export interface FormRecord extends FormDef {
+  id: string;
+  /** The secret part of the client link: /f/{token}. */
+  token: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BuildAnswer {
+  feet: string;
+  inches: string;
+  weight: string;
+}
+
+/** What the client's browser sends: one value per field id. */
+export interface Submission {
+  values: Record<string, string | BuildAnswer | SavedCondition[]>;
 }

@@ -161,3 +161,30 @@ tbody tr:hover { background: var(--ground); }
 .confirm { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; }
 
 .notice.good { background: var(--accent-tint); color: var(--accent-dark); }
+
+/* Forms */
+textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 8px; font: inherit; color: var(--ink); resize: vertical; }
+.grow { flex: 1 1 280px; min-width: 0; }
+.title-input { font: 700 24px 'Space Grotesk', sans-serif !important; height: 52px !important; }
+.form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.copy { display: inline-flex; flex-direction: column; gap: 2px; }
+.copy [role='status'] { min-height: 0; overflow-wrap: anywhere; max-width: 260px; }
+.form-row { padding: 18px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+.form-row h2 a { color: var(--ink); }
+.palette { flex: 1 1 200px; min-width: 0; gap: 8px; }
+.btn.left { justify-content: flex-start; text-align: left; min-height: 44px; border-radius: 8px; }
+.field-list { list-style: none; margin: 0; padding: 0; gap: 10px; }
+.field-row { display: flex; align-items: stretch; }
+.field-row.on { border: 2px solid var(--accent); background: #f1f6fe; }
+.field-pick { flex: 1; min-width: 0; padding: 14px 16px; border: 0; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 2px; border-radius: 14px; }
+.field-move { display: flex; align-items: center; gap: 4px; padding-right: 10px; }
+.icon { width: 44px; height: 44px; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff; font-size: 16px; color: var(--ink); cursor: pointer; }
+.icon:disabled { opacity: 0.35; cursor: default; }
+
+.public { min-height: 100vh; background: var(--ground); }
+.public header { background: var(--ink); padding: 16px 20px; }
+.public header .brand { padding: 0; }
+.public main { max-width: 560px; margin: 0 auto; padding: 28px 20px 56px; display: flex; flex-direction: column; gap: 12px; }
+.public h1 { font-size: 28px; }
+.public-form { margin-top: 8px; display: flex; flex-direction: column; gap: 22px; }
+.public-form label, .public-form legend { font-size: 15px; color: var(--ink); }

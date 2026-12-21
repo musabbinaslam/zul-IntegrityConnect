@@ -175,7 +175,7 @@ function Row({ k, v }: { k: string; v: string }) {
   );
 }
 
-function Field({ label, error, children }: {
+export function Field({ label, error, children }: {
   label: string;
   error?: string;
   children: (id: string, invalid: { 'aria-invalid'?: true; 'aria-describedby'?: string }) => ReactNode;
@@ -191,7 +191,7 @@ function Field({ label, error, children }: {
   );
 }
 
-function Choice({ legend, name, value, options, onChange, error }: {
+export function Choice({ legend, name, value, options, onChange, error }: {
   legend: string;
   name: string;
   value: string;
@@ -216,7 +216,11 @@ function Choice({ legend, name, value, options, onChange, error }: {
   );
 }
 
-function ConditionSearch({ taken, onAdd }: { taken: number[]; onAdd: (c: Condition) => void }) {
+export function ConditionSearch({ taken, onAdd, search = searchConditions }: {
+  taken: number[];
+  onAdd: (c: Condition) => void;
+  search?: typeof searchConditions;
+}) {
   const [term, setTerm] = useState('');
   const [results, setResults] = useState<Condition[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -229,7 +233,7 @@ function ConditionSearch({ taken, onAdd }: { taken: number[]; onAdd: (c: Conditi
     }
     const abort = new AbortController();
     const timer = setTimeout(() => {
-      searchConditions(term.trim(), abort.signal)
+      search(term.trim(), abort.signal)
         .then(setResults)
         .catch((err) => {
           if (!abort.signal.aborted) setError(err.message);
@@ -264,10 +268,11 @@ function ConditionSearch({ taken, onAdd }: { taken: number[]; onAdd: (c: Conditi
   );
 }
 
-function ConditionCard({ condition, onChange, onRemove }: {
+export function ConditionCard({ condition, onChange, onRemove, loadQuestions = getQuestions }: {
   condition: ConditionDraft;
   onChange: (patch: Partial<ConditionDraft>) => void;
   onRemove: () => void;
+  loadQuestions?: typeof getQuestions;
 }) {
   const [error, setError] = useState<string | null>(null);
   const { categoryId, questions, answers } = condition;
@@ -275,7 +280,7 @@ function ConditionCard({ condition, onChange, onRemove }: {
   useEffect(() => {
     if (questions) return;
     let live = true;
-    getQuestions(categoryId)
+    loadQuestions(categoryId)
       .then((q) => live && onChange({ questions: q }))
       .catch((err) => live && setError(err.message));
     return () => {

@@ -1,16 +1,28 @@
 // Where clients are kept. Every call is scoped to one agent's uid, so agents never see each other's clients.
 import { randomUUID } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
-import type { ClientBody, ClientRecord } from '../shared/types.ts';
+import { randomBytes } from 'node:crypto';
+import type { ClientBody, ClientRecord, FormDef, FormRecord, Intake } from '../shared/types.ts';
 
 export interface ClientStore {
   list(uid: string): Promise<ClientRecord[]>;
   get(uid: string, id: string): Promise<ClientRecord | null>;
-  create(uid: string, body: ClientBody): Promise<ClientRecord>;
+  create(uid: string, body: ClientBody, intake?: Intake): Promise<ClientRecord>;
   /** Returns null when the client does not exist for this agent. */
   update(uid: string, id: string, body: ClientBody): Promise<ClientRecord | null>;
   remove(uid: string, id: string): Promise<boolean>;
+
+  listForms(uid: string): Promise<FormRecord[]>;
+  getForm(uid: string, id: string): Promise<FormRecord | null>;
+  createForm(uid: string, form: FormDef): Promise<FormRecord>;
+  updateForm(uid: string, id: string, form: FormDef): Promise<FormRecord | null>;
+  removeForm(uid: string, id: string): Promise<boolean>;
+  /** Finds the form behind a client link, and the agent it belongs to. */
+  findFormByToken(token: string): Promise<{ uid: string; form: FormRecord } | null>;
 }
+
+/** 128 random bits: a client link cannot be guessed. */
+const newToken = () => randomBytes(16).toString('base64url');
 
 /** Used in local mode only: everything is lost when the server stops. */
 export class MemoryStore implements ClientStore {
@@ -25,9 +37,9 @@ export class MemoryStore implements ClientStore {
   async get(uid: string, id: string) {
     return this.clients(uid).get(id) ?? null;
   }
-  async create(uid: string, body: ClientBody) {
+  async create(uid: string, body: ClientBody, intake?: Intake) {
     const now = new Date().toISOString();
-    const record: ClientRecord = { ...body, id: randomUUID(), createdAt: now, updatedAt: now };
+    const record: ClientRecord = { ...body, intake: intake ?? null, id: randomUUID(), createdAt: now, updatedAt: now };
     this.clients(uid).set(record.id, record);
     return record;
   }
@@ -40,6 +52,40 @@ export class MemoryStore implements ClientStore {
   }
   async remove(uid: string, id: string) {
     return this.clients(uid).delete(id);
+  }
+
+  private formsByAgent = new Map<string, Map<string, FormRecord>>();
+  private forms(uid: string) {
+    if (!this.formsByAgent.has(uid)) this.formsByAgent.set(uid, new Map());
+    return this.formsByAgent.get(uid)!;
+  }
+  async listForms(uid: string) {
+    return [...this.forms(uid).values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+  async getForm(uid: string, id: string) {
+    return this.forms(uid).get(id) ?? null;
+  }
+  async createForm(uid: string, form: FormDef) {
+    const now = new Date().toISOString();
+    const record: FormRecord = { ...form, id: randomUUID(), token: newToken(), createdAt: now, updatedAt: now };
+    this.forms(uid).set(record.id, record);
+    return record;
+  }
+  async updateForm(uid: string, id: string, form: FormDef) {
+    const existing = this.forms(uid).get(id);
+    if (!existing) return null;
+    const record: FormRecord = { ...existing, ...form, updatedAt: new Date().toISOString() };
+    this.forms(uid).set(id, record);
+    return record;
+  }
+  async removeForm(uid: string, id: string) {
+    return this.forms(uid).delete(id);
+  }
+  async findFormByToken(token: string) {
+    for (const [uid, forms] of this.formsByAgent) {
+      for (const form of forms.values()) if (form.token === token) return { uid, form };
+    }
+    return null;
   }
 }
 
@@ -57,9 +103,9 @@ export class FirestoreStore implements ClientStore {
     const doc = await this.clients(uid).doc(id).get();
     return doc.exists ? { ...(doc.data() as Omit<ClientRecord, 'id'>), id: doc.id } : null;
   }
-  async create(uid: string, body: ClientBody) {
+  async create(uid: string, body: ClientBody, intake?: Intake) {
     const now = new Date().toISOString();
-    const fields = { ...body, createdAt: now, updatedAt: now };
+    const fields = { ...body, intake: intake ?? null, createdAt: now, updatedAt: now };
     const ref = await this.clients(uid).add(fields);
     return { ...fields, id: ref.id };
   }
@@ -76,5 +122,56 @@ export class FirestoreStore implements ClientStore {
     if (!(await ref.get()).exists) return false;
     await ref.delete();
     return true;
+  }
+
+  // Forms live at agents/{uid}/forms/{formId}. formLinks/{token} points a client link at its form.
+  private forms(uid: string) {
+    return this.db.collection('agents').doc(uid).collection('forms');
+  }
+  private links() {
+    return this.db.collection('formLinks');
+  }
+  async listForms(uid: string) {
+    const snap = await this.forms(uid).orderBy('updatedAt', 'desc').limit(100).get();
+    return snap.docs.map((doc) => ({ ...(doc.data() as Omit<FormRecord, 'id'>), id: doc.id }));
+  }
+  async getForm(uid: string, id: string) {
+    const doc = await this.forms(uid).doc(id).get();
+    return doc.exists ? { ...(doc.data() as Omit<FormRecord, 'id'>), id: doc.id } : null;
+  }
+  async createForm(uid: string, form: FormDef) {
+    const now = new Date().toISOString();
+    const ref = this.forms(uid).doc();
+    const fields = { ...form, token: newToken(), createdAt: now, updatedAt: now };
+    const batch = this.db.batch();
+    batch.set(ref, fields);
+    batch.set(this.links().doc(fields.token), { uid, formId: ref.id });
+    await batch.commit();
+    return { ...fields, id: ref.id };
+  }
+  async updateForm(uid: string, id: string, form: FormDef) {
+    const ref = this.forms(uid).doc(id);
+    const doc = await ref.get();
+    if (!doc.exists) return null;
+    const fields = { ...form, updatedAt: new Date().toISOString() };
+    await ref.update({ ...fields });
+    return { ...(doc.data() as Omit<FormRecord, 'id'>), ...fields, id };
+  }
+  async removeForm(uid: string, id: string) {
+    const ref = this.forms(uid).doc(id);
+    const doc = await ref.get();
+    if (!doc.exists) return false;
+    const batch = this.db.batch();
+    batch.delete(ref);
+    batch.delete(this.links().doc((doc.data() as FormRecord).token));
+    await batch.commit();
+    return true;
+  }
+  async findFormByToken(token: string) {
+    const link = await this.links().doc(token).get();
+    if (!link.exists) return null;
+    const { uid, formId } = link.data() as { uid: string; formId: string };
+    const form = await this.getForm(uid, formId);
+    return form ? { uid, form } : null;
   }
 }

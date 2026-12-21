@@ -72,12 +72,14 @@ export function Clients() {
                         <span className="chip level">
                           Quoted{c.lastQuote.lowestMonthly !== null ? `, from ${money(c.lastQuote.lowestMonthly)}` : ''}
                         </span>
+                      ) : c.intake ? (
+                        <span className="chip amber">Form received</span>
                       ) : (
                         <span className="chip neutral">Draft</span>
                       )}
                     </td>
                     <td>{shortDate(c.updatedAt)}</td>
-                    <td><Link to={`/quote/${c.id}`}>{c.lastQuote ? 'Quote again' : 'Finish intake'}</Link></td>
+                    <td><Link to={`/quote/${c.id}`}>{c.lastQuote ? 'Quote again' : c.intake ? 'Review and quote' : 'Finish intake'}</Link></td>
                   </tr>
                 ))}
               </tbody>

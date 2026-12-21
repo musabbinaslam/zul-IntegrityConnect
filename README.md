@@ -5,6 +5,7 @@ Quoting platform for life-insurance agents. So far it has:
 - **Sign in**: each agent signs in with email and password (Firebase Authentication).
 - **Clients**: the agent's saved clients, with a profile for each. Agents only see their own.
 - **New quote**: the agent enters the client, coverage and health conditions once. A quote with a name on it is saved as a client; a half-filled intake can be saved and finished later.
+- **Forms**: the agent builds an intake form and sends the client a link. The client fills it in on their phone with no sign-in, and the answers arrive as a new client ready to quote.
 - **Compare plans**: every final expense plan the client is likely eligible for, lowest price first, plus the plans that are not likely eligible and why.
 
 Prices and eligibility come from the CSG Actuarial API. Clients are stored in Firestore.
@@ -52,6 +53,12 @@ npm start
 
 `npm start` serves both the API and the built front end on `PORT` (default 3001). It refuses to start unless Firebase is configured, so the app is never public without sign-in. Put it behind HTTPS.
 
+## Client forms
+
+A new form starts with every question a quote needs. The agent can reword, reorder, make optional or remove them (first and last name always stay), and add their own questions: short text, yes or no, dropdown, or date. Answers to the agent's own questions are saved on the client but do not change the quote.
+
+Each form has one link, `/f/{token}`, that can be sent to any number of clients. The token is random and cannot be guessed; deleting the form turns the link off. Because the link needs no sign-in, its routes are rate limited per visitor address (10 submissions an hour). If the server sits behind nginx or another proxy, set `TRUST_PROXY=1` in `.env` so the limit sees each visitor's real address instead of the proxy's.
+
 ## Autofill extension
 
 The `extension/` folder is a Chrome and Edge extension. When the agent clicks **Apply** on a plan, the platform hands the client's basic details to the extension. On the carrier's application page the agent clicks the extension icon and **Fill this page**.
@@ -94,9 +101,11 @@ npm run typecheck
 | `server/csg.ts` | CSG sign-in, token reuse, carrier and question caching |
 | `server/auth.ts` | Checks the Firebase sign-in on every API request |
 | `server/store.ts`, `server/clients.ts` | Client storage (Firestore) and input checks |
+| `server/forms.ts`, `server/ratelimit.ts` | Form and submission checks, limits on the public form routes |
 | `server/quote.ts` | Turns our form into a CSG request and the CSG response into plans |
 | `server/sample.ts` | Made-up data used when there is no key |
 | `src/pages/SignIn.tsx`, `Clients.tsx`, `ClientProfile.tsx` | Sign-in, client list, client profile |
+| `src/pages/Forms.tsx`, `FormEditor.tsx`, `PublicForm.tsx` | Forms list, form builder, the form the client fills in |
 | `src/pages/Quote.tsx`, `NewQuote.tsx` | New quote screen and saving |
 | `src/pages/Plans.tsx` | Compare plans screen |
 | `shared/types.ts` | Types used by both sides |
@@ -109,5 +118,5 @@ npm run typecheck
 
 - Dashboard, medical profile tabs (prescriptions, providers, pharmacy), documents.
 - Medication search, Term and IUL quoting, plan details, side-by-side compare.
-- Form builder and the client-facing form.
+- Sending the form link by text or email from the platform (the agent copies the link for now).
 - Per-carrier field mappings for the extension, and publishing it to the Chrome Web Store.

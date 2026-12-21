@@ -5,11 +5,15 @@ import { fileURLToPath } from 'node:url';
 import type { QuoteInput } from '../shared/types.ts';
 import { appConfig, localMode, requireUser, store } from './auth.ts';
 import { parseClientBody } from './clients.ts';
+import { defaultForm, parseFormBody, parseSubmission } from './forms.ts';
+import { allow } from './ratelimit.ts';
 import { CsgError, fetchCarriers, fetchQuestions, fetchRates, hasKey, searchConditions } from './csg.ts';
 import { buildRatesRequest, normalizeRates, validateInput } from './quote.ts';
 import { sampleCarriers, sampleConditions, sampleQuestions, sampleRates } from './sample.ts';
 
 const app = express();
+// Behind a reverse proxy (nginx on the VPS), set TRUST_PROXY=1 so rate limits see the real visitor address.
+if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
 app.disable('x-powered-by');
 app.use(express.json({ limit: '100kb' }));
 
@@ -20,8 +24,115 @@ app.get('/api/config', (_req, res) => {
   res.json(appConfig);
 });
 
+// ---- Public routes for the client-facing form. No sign-in: the link's token is the key. ----
+
+const MINUTE = 60 * 1000;
+const conditionsFor = async (term: string) =>
+  hasKey() ? searchConditions(term) : sampleConditions.filter((c) => c.name.toLowerCase().includes(term.toLowerCase()));
+const questionsFor = async (id: number) => (hasKey() ? fetchQuestions(id) : (sampleQuestions[id] ?? []));
+
+/** Loads the form behind the link, or answers 404 / 429 and returns null. */
+async function publicForm(req: Request, res: Response, max: number, windowMs: number) {
+  const token = req.params.token;
+  if (!allow(`${req.ip}:${req.method}:${req.route.path}`, max, windowMs)) {
+    res.status(429).json({ error: 'Too many requests. Wait a minute and try again.' });
+    return null;
+  }
+  const found = /^[A-Za-z0-9_-]{16,64}$/.test(token) ? await store.findFormByToken(token) : null;
+  if (!found) res.status(404).json({ error: 'This form link is not active. Ask your agent for a new one.' });
+  return found;
+}
+
+app.get(
+  '/api/public/forms/:token',
+  route(async (req, res) => {
+    const found = await publicForm(req, res, 60, MINUTE);
+    if (found) res.json({ name: found.form.name, fields: found.form.fields });
+  }),
+);
+
+app.get(
+  '/api/public/forms/:token/conditions',
+  route(async (req, res) => {
+    const found = await publicForm(req, res, 60, MINUTE);
+    if (!found) return;
+    const term = String(req.query.q ?? '').trim().slice(0, 60);
+    res.json(term.length < 2 ? [] : await conditionsFor(term));
+  }),
+);
+
+app.get(
+  '/api/public/forms/:token/conditions/:id/questions',
+  route(async (req, res) => {
+    const found = await publicForm(req, res, 60, MINUTE);
+    if (!found) return;
+    const id = Number(req.params.id);
+    res.json(Number.isInteger(id) && id > 0 ? await questionsFor(id) : []);
+  }),
+);
+
+app.post(
+  '/api/public/forms/:token',
+  route(async (req, res) => {
+    const found = await publicForm(req, res, 10, 60 * MINUTE);
+    if (!found) return;
+    const parsed = parseSubmission(found.form, req.body);
+    if (typeof parsed === 'string') {
+      res.status(400).json({ error: parsed });
+      return;
+    }
+    await store.create(found.uid, { data: parsed.data, lastQuote: null }, parsed.intake);
+    res.status(201).json({ ok: true });
+  }),
+);
+
 // Everything below needs a signed-in agent.
 app.use('/api', requireUser);
+
+app.get(
+  '/api/forms',
+  route(async (req, res) => {
+    res.json(await store.listForms(req.uid!));
+  }),
+);
+
+app.post(
+  '/api/forms',
+  route(async (req, res) => {
+    res.status(201).json(await store.createForm(req.uid!, defaultForm()));
+  }),
+);
+
+app.get(
+  '/api/forms/:id',
+  route(async (req, res) => {
+    const form = await store.getForm(req.uid!, req.params.id);
+    if (form) res.json(form);
+    else res.status(404).json({ error: 'Form not found.' });
+  }),
+);
+
+app.put(
+  '/api/forms/:id',
+  route(async (req, res) => {
+    const body = parseFormBody(req.body);
+    if (typeof body === 'string') {
+      res.status(400).json({ error: body });
+      return;
+    }
+    const form = await store.updateForm(req.uid!, req.params.id, body);
+    if (form) res.json(form);
+    else res.status(404).json({ error: 'Form not found.' });
+  }),
+);
+
+app.delete(
+  '/api/forms/:id',
+  route(async (req, res) => {
+    if (await store.removeForm(req.uid!, req.params.id)) res.status(204).end();
+    else res.status(404).json({ error: 'Form not found.' });
+  }),
+);
 
 app.get(
   '/api/clients',
@@ -78,11 +189,7 @@ app.get(
       res.json([]);
       return;
     }
-    if (!hasKey()) {
-      res.json(sampleConditions.filter((c) => c.name.toLowerCase().includes(term.toLowerCase())));
-      return;
-    }
-    res.json(await searchConditions(term));
+    res.json(await conditionsFor(term));
   }),
 );
 
@@ -94,7 +201,7 @@ app.get(
       res.status(400).json({ error: 'Unknown condition.' });
       return;
     }
-    res.json(hasKey() ? await fetchQuestions(id) : (sampleQuestions[id] ?? []));
+    res.json(await questionsFor(id));
   }),
 );
 

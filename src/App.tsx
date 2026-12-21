@@ -2,6 +2,8 @@ import { NavLink, Route, Routes } from 'react-router-dom';
 import { useAuth } from './auth.tsx';
 import { ClientProfile } from './pages/ClientProfile.tsx';
 import { Clients } from './pages/Clients.tsx';
+import { FormEditor } from './pages/FormEditor.tsx';
+import { Forms } from './pages/Forms.tsx';
 import { Quote } from './pages/Quote.tsx';
 import { SignIn } from './pages/SignIn.tsx';
 
@@ -21,6 +23,7 @@ export function App() {
         <nav aria-label="Main">
           <NavLink className="nav-link" to="/" end>Clients</NavLink>
           <NavLink className="nav-link" to="/quote">New quote</NavLink>
+          <NavLink className="nav-link" to="/forms">Forms</NavLink>
         </nav>
         <div className="account">
           <span title={user.email}>{user.email}</span>
@@ -39,6 +42,8 @@ export function App() {
           {/* The key makes "New quote" start empty even when clicked from another quote. */}
           <Route path="/quote" element={<Quote key="new" />} />
           <Route path="/quote/:id" element={<Quote />} />
+          <Route path="/forms" element={<Forms />} />
+          <Route path="/forms/:id" element={<FormEditor />} />
           <Route path="*" element={<div className="page"><h1>Page not found</h1><NavLink to="/">Go to clients</NavLink></div>} />
         </Routes>
       </main>

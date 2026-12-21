@@ -3,6 +3,10 @@ import type {
   ClientBody,
   ClientRecord,
   Condition,
+  FormDef,
+  FormField,
+  FormRecord,
+  Submission,
   Question,
   QuoteInput,
   QuoteResult,
@@ -53,3 +57,22 @@ export const saveClient = (id: string | null, body: ClientBody) =>
     body: JSON.stringify(body),
   });
 export const deleteClient = (id: string) => request<void>(`/api/clients/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+export const listForms = () => request<FormRecord[]>('/api/forms');
+export const getForm = (id: string) => request<FormRecord>(`/api/forms/${encodeURIComponent(id)}`);
+export const createForm = () => request<FormRecord>('/api/forms', { method: 'POST' });
+export const saveForm = (id: string, form: FormDef) =>
+  request<FormRecord>(`/api/forms/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(form) });
+export const deleteForm = (id: string) => request<void>(`/api/forms/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+/** Calls for the client-facing form. No sign-in: the link's token identifies the form. */
+export function publicApi(token: string) {
+  const base = `/api/public/forms/${encodeURIComponent(token)}`;
+  return {
+    form: () => request<{ name: string; fields: FormField[] }>(base),
+    searchConditions: (term: string, signal?: AbortSignal) =>
+      request<Condition[]>(`${base}/conditions?q=${encodeURIComponent(term)}`, { signal }),
+    getQuestions: (categoryId: number) => request<Question[]>(`${base}/conditions/${categoryId}/questions`),
+    submit: (submission: Submission) => request<{ ok: true }>(base, { method: 'POST', body: JSON.stringify(submission) }),
+  };
+}
