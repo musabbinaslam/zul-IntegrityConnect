@@ -2,6 +2,9 @@ import type {
   AppConfig,
   ClientBody,
   ClientRecord,
+  DirectorySearch,
+  Drug,
+  Medical,
   Condition,
   FormDef,
   FormField,
@@ -76,3 +79,15 @@ export function publicApi(token: string) {
     submit: (submission: Submission) => request<{ ok: true }>(base, { method: 'POST', body: JSON.stringify(submission) }),
   };
 }
+
+export const saveMedical = (id: string, medical: Medical) =>
+  request<ClientRecord>(`/api/clients/${encodeURIComponent(id)}/medical`, { method: 'PUT', body: JSON.stringify(medical) });
+
+const query = (params: Record<string, string | number>) =>
+  new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
+export const searchProviders = (q: string, by: 'name' | 'specialty', zip: string, miles: number) =>
+  request<DirectorySearch>(`/api/directory/providers?${query({ q, by, zip, miles })}`);
+export const searchPharmacies = (q: string, zip: string, miles: number) =>
+  request<DirectorySearch>(`/api/directory/pharmacies?${query({ q, zip, miles })}`);
+export const searchDrugs = (q: string, signal?: AbortSignal) =>
+  request<Drug[]>(`/api/directory/drugs?${query({ q })}`, { signal });

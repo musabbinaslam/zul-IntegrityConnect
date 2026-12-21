@@ -4,6 +4,7 @@ import type { ClientRecord } from '../../shared/types.ts';
 import { deleteClient, getClient } from '../api.ts';
 import { ageOn, clientName, money, STATES } from '../form.ts';
 import { shortDate } from './Clients.tsx';
+import { MedicalProfile } from './Medical.tsx';
 
 export function ClientProfile() {
   const { id } = useParams();
@@ -106,6 +107,7 @@ export function ClientProfile() {
               </ul>
             )}
           </section>
+          <MedicalProfile client={client} onSaved={setClient} />
         </div>
 
         <aside className="card pad side-col wide">

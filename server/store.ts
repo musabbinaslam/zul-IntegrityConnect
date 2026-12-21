@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 import { randomBytes } from 'node:crypto';
-import type { ClientBody, ClientRecord, FormDef, FormRecord, Intake } from '../shared/types.ts';
+import type { ClientBody, ClientRecord, FormDef, FormRecord, Intake, Medical } from '../shared/types.ts';
 
 export interface ClientStore {
   list(uid: string): Promise<ClientRecord[]>;
@@ -10,6 +10,7 @@ export interface ClientStore {
   create(uid: string, body: ClientBody, intake?: Intake): Promise<ClientRecord>;
   /** Returns null when the client does not exist for this agent. */
   update(uid: string, id: string, body: ClientBody): Promise<ClientRecord | null>;
+  setMedical(uid: string, id: string, medical: Medical): Promise<ClientRecord | null>;
   remove(uid: string, id: string): Promise<boolean>;
 
   listForms(uid: string): Promise<FormRecord[]>;
@@ -47,6 +48,13 @@ export class MemoryStore implements ClientStore {
     const existing = this.clients(uid).get(id);
     if (!existing) return null;
     const record: ClientRecord = { ...existing, ...body, updatedAt: new Date().toISOString() };
+    this.clients(uid).set(id, record);
+    return record;
+  }
+  async setMedical(uid: string, id: string, medical: Medical) {
+    const existing = this.clients(uid).get(id);
+    if (!existing) return null;
+    const record: ClientRecord = { ...existing, medical };
     this.clients(uid).set(id, record);
     return record;
   }
@@ -116,6 +124,13 @@ export class FirestoreStore implements ClientStore {
     const fields = { ...body, updatedAt: new Date().toISOString() };
     await ref.update({ ...fields });
     return { ...(doc.data() as Omit<ClientRecord, 'id'>), ...fields, id };
+  }
+  async setMedical(uid: string, id: string, medical: Medical) {
+    const ref = this.clients(uid).doc(id);
+    const doc = await ref.get();
+    if (!doc.exists) return null;
+    await ref.update({ medical });
+    return { ...(doc.data() as Omit<ClientRecord, 'id'>), medical, id };
   }
   async remove(uid: string, id: string) {
     const ref = this.clients(uid).doc(id);

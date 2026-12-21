@@ -56,6 +56,15 @@ npm start
 
 `npm start` serves both the API and the built front end on `PORT` (default 3001). It refuses to start unless Firebase is configured, so the app is never public without sign-in. Put it behind HTTPS.
 
+## Medical profile
+
+A client's page lists their prescriptions, providers and pharmacies. Each has an Add button that opens a search:
+
+- Providers and pharmacies come from the NPI Registry, the public U.S. provider directory. Search by name or specialty, ZIP code and distance (5 to 50 miles).
+- Medicine names and strengths come from RxTerms (National Library of Medicine).
+
+Both are free and need no key. Only the search words and the ZIP code are sent; nothing about the client is. The server must be able to reach `npiregistry.cms.hhs.gov` and `clinicaltables.nlm.nih.gov`. Distances are between ZIP code centres, so they are approximate. This is for the agent's records: it is not sent to CSG and does not change quotes.
+
 ## Client forms
 
 A new form starts with every question a quote needs. The agent can reword, reorder, make optional or remove them (first and last name always stay), and add their own questions: short text, yes or no, dropdown, or date. Answers to the agent's own questions are saved on the client but do not change the quote.
@@ -120,7 +129,7 @@ npm run typecheck
 
 ## Not built yet
 
-- Tracking applications and placed policies (so the dashboard has no counts for them), medical profile tabs (prescriptions, providers, pharmacy), documents.
-- Medication search, Term and IUL quoting, plan details, side-by-side compare.
+- Tracking applications and placed policies (so the dashboard has no counts for them), documents.
+- Term and IUL quoting, plan details, side-by-side compare.
 - Sending the form link by text or email from the platform (the agent copies the link for now).
 - Per-carrier field mappings for the extension, and publishing it to the Chrome Web Store.

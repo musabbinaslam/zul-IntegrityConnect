@@ -121,6 +121,7 @@ export interface Intake {
 
 export interface ClientRecord extends ClientBody {
   intake?: Intake | null;
+  medical?: Medical | null;
   id: string;
   createdAt: string;
   updatedAt: string;
@@ -186,4 +187,44 @@ export interface BuildAnswer {
 /** What the client's browser sends: one value per field id. */
 export interface Submission {
   values: Record<string, string | BuildAnswer | SavedCondition[]>;
+}
+
+/** The client's medicines, doctors and pharmacies. Kept apart from the quote answers. */
+export interface Prescription {
+  name: string;
+  strength: string;
+  frequency: string;
+}
+
+/** A doctor, clinic or pharmacy picked from the public NPI directory. */
+export interface DirectoryEntry {
+  npi: string;
+  name: string;
+  /** Specialty for a provider, kind of pharmacy for a pharmacy. */
+  detail: string;
+  address: string;
+  phone: string;
+}
+
+export interface Medical {
+  /** The ZIP code searches start from. */
+  zip: string;
+  prescriptions: Prescription[];
+  providers: DirectoryEntry[];
+  pharmacies: DirectoryEntry[];
+}
+
+export interface DirectoryResult extends DirectoryEntry {
+  miles: number;
+}
+
+export interface DirectorySearch {
+  results: DirectoryResult[];
+  /** True when there were more matches than the directory returns at once. */
+  partial: boolean;
+}
+
+export interface Drug {
+  name: string;
+  strengths: string[];
 }

@@ -201,3 +201,32 @@ a.strong { font-weight: 600; color: var(--ink); }
 .rows.stacked li { flex-direction: column; gap: 2px; }
 .rows.stacked a { color: var(--ink); text-decoration: none; }
 .rows.stacked a:hover { text-decoration: underline; }
+
+/* Medical profile and its pop-ups */
+.section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.small-btn { min-height: 44px; padding: 0 14px; font-size: 14px; border-radius: 8px; }
+.rows li:has(.entry) { flex-wrap: nowrap; align-items: center; }
+.entry { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.nowrap { white-space: nowrap; }
+.plain-list { list-style: none; margin: 0; padding: 0; }
+.icon.plain { border: 0; font-size: 22px; color: var(--muted); flex: none; }
+.dialog { width: min(660px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 0; border-radius: 16px; color: var(--ink); box-shadow: 0 24px 60px rgba(15, 31, 61, 0.35); overflow: hidden; }
+.dialog[open] { display: flex; flex-direction: column; }
+.dialog::backdrop { background: rgba(15, 31, 61, 0.55); }
+.dialog-head { padding: 24px 28px 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.dialog-head h2 { font: 700 24px 'Space Grotesk', sans-serif; margin-bottom: 6px; }
+.dialog-body { padding: 20px 28px 0; display: flex; flex-direction: column; gap: 14px; }
+.dialog-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.dialog-row .field { flex: 1 1 130px; }
+.dialog-results { padding: 16px 28px 0; overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+.dialog-results .rows { margin-top: 10px; }
+.dialog-foot { margin-top: 8px; padding: 16px 28px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.dialog-results + .dialog-foot { border-top: 1px solid var(--line); }
+.dialog-body .dialog-foot { padding-left: 0; padding-right: 0; }
+.picked { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--ground); }
+@media (max-width: 520px) {
+  .dialog-head, .dialog-body, .dialog-results { padding-left: 18px; padding-right: 18px; }
+  .dialog-foot { padding-left: 18px; padding-right: 18px; }
+  .rows li:has(.entry) { flex-wrap: wrap; justify-content: space-between; }
+  .rows li .entry { flex-basis: 100%; }
+}

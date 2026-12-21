@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import type { QuoteInput } from '../shared/types.ts';
 import { appConfig, localMode, requireUser, store } from './auth.ts';
 import { parseClientBody } from './clients.ts';
+import { DirectoryError, searchDrugs, searchPharmacies, searchProviders } from './directory.ts';
+import { parseMedical } from './medical.ts';
 import { defaultForm, parseFormBody, parseSubmission } from './forms.ts';
 import { allow } from './ratelimit.ts';
 import { CsgError, fetchCarriers, fetchQuestions, fetchRates, hasKey, searchConditions, usage } from './csg.ts';
@@ -173,6 +175,59 @@ app.put(
   }),
 );
 
+app.put(
+  '/api/clients/:id/medical',
+  route(async (req, res) => {
+    const medical = parseMedical(req.body);
+    if (typeof medical === 'string') {
+      res.status(400).json({ error: medical });
+      return;
+    }
+    const client = await store.setMedical(req.uid!, req.params.id, medical);
+    if (client) res.json(client);
+    else res.status(404).json({ error: 'Client not found.' });
+  }),
+);
+
+// Doctor, pharmacy and medicine search from public directories.
+const MILES = [5, 10, 25, 50];
+function directoryQuery(req: Request, res: Response) {
+  if (!allow(`directory:${req.uid}`, 30, MINUTE)) {
+    res.status(429).json({ error: 'Too many searches. Wait a minute and try again.' });
+    return null;
+  }
+  const miles = Number(req.query.miles);
+  return {
+    q: String(req.query.q ?? '').slice(0, 80),
+    zip: String(req.query.zip ?? ''),
+    miles: MILES.includes(miles) ? miles : 10,
+  };
+}
+
+app.get(
+  '/api/directory/providers',
+  route(async (req, res) => {
+    const query = directoryQuery(req, res);
+    if (query) res.json(await searchProviders(query.q, req.query.by === 'specialty' ? 'specialty' : 'name', query.zip, query.miles));
+  }),
+);
+
+app.get(
+  '/api/directory/pharmacies',
+  route(async (req, res) => {
+    const query = directoryQuery(req, res);
+    if (query) res.json(await searchPharmacies(query.q, query.zip, query.miles));
+  }),
+);
+
+app.get(
+  '/api/directory/drugs',
+  route(async (req, res) => {
+    const query = directoryQuery(req, res);
+    if (query) res.json(await searchDrugs(query.q));
+  }),
+);
+
 app.delete(
   '/api/clients/:id',
   route(async (req, res) => {
@@ -234,6 +289,10 @@ if (existsSync(dist)) {
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   // Log the failure but never the request body: it holds health answers.
   console.error(err instanceof Error ? err.message : err);
+  if (err instanceof DirectoryError) {
+    res.status(err.status).json({ error: err.message });
+    return;
+  }
   const message = err instanceof CsgError ? err.message : 'Something went wrong on the server.';
   res.status(502).json({ error: message });
 });
