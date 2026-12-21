@@ -17,7 +17,12 @@ const BENEFIT_NOTE: Record<Benefit, string> = {
   Other: '',
 };
 
-export function Plans({ draft, result, onEdit }: { draft: Draft; result: QuoteResult; onEdit: () => void }) {
+export function Plans({ draft, result, onEdit, notice }: {
+  draft: Draft;
+  result: QuoteResult;
+  onEdit: () => void;
+  notice: string | null;
+}) {
   const [pay, setPay] = useState<PayMode>('month');
   const [hiddenBenefits, setHiddenBenefits] = useState<Benefit[]>([]);
   const [hiddenCarriers, setHiddenCarriers] = useState<string[]>([]);
@@ -59,6 +64,8 @@ export function Plans({ draft, result, onEdit }: { draft: Draft; result: QuoteRe
           Sample data. These carriers and prices are made up. Add the CSG key on the server to see real plans.
         </p>
       )}
+
+      {notice && <p className="notice" role="status">{notice}</p>}
 
       <div className="columns">
         <div className="main-col">

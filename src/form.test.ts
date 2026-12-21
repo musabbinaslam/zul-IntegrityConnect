@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageOn, emptyDraft, toInput, validate, type Draft } from './form.ts';
+import { ageOn, emptyDraft, fromClientData, toClientData, toInput, validate, type Draft } from './form.ts';
 
 const draft: Draft = {
   ...emptyDraft,
@@ -42,5 +42,15 @@ describe('toInput', () => {
       lastTreatmentDate: '2026-11-01',
       answers: [{ questionId: 700, value: '2026-11-01' }, { questionId: 710, value: 'false' }],
     });
+  });
+});
+
+describe('toClientData and fromClientData', () => {
+  it('drops the loaded questions when saving and restores the answers when opening', () => {
+    const saved = toClientData(draft);
+    expect(saved.conditions).toEqual([{ categoryId: 308, name: 'Diabetes', answers: { '700': '2026-11-01', '710': 'false' } }]);
+    const reopened = fromClientData(saved);
+    expect(reopened.conditions[0]).toEqual({ ...draft.conditions[0], questions: null });
+    expect(toInput(reopened).heightIn).toBe(70);
   });
 });

@@ -1,4 +1,4 @@
-import type { Question, QuoteInput } from '../shared/types.ts';
+import type { ClientData, Question, QuoteInput } from '../shared/types.ts';
 
 export interface ConditionDraft {
   categoryId: number;
@@ -36,6 +36,35 @@ export const emptyDraft: Draft = {
   weight: '',
   conditions: [],
 };
+
+/** What gets stored: the draft without the loaded question lists. */
+export function toClientData(d: Draft): ClientData {
+  return {
+    ...d,
+    firstName: d.firstName.trim(),
+    lastName: d.lastName.trim(),
+    conditions: d.conditions.map((c) => ({
+      categoryId: c.categoryId,
+      name: c.name,
+      answers: Object.fromEntries(Object.entries(c.answers).map(([id, value]) => [String(id), value])),
+    })),
+  };
+}
+
+/** Back from storage: questions are loaded again when the form opens. */
+export function fromClientData(data: ClientData): Draft {
+  return {
+    ...data,
+    conditions: data.conditions.map((c) => ({
+      categoryId: c.categoryId,
+      name: c.name,
+      questions: null,
+      answers: Object.fromEntries(Object.entries(c.answers).map(([id, value]) => [Number(id), value])),
+    })),
+  };
+}
+
+export const clientName = (d: { firstName: string; lastName: string }) => `${d.firstName} ${d.lastName}`.trim();
 
 export type Errors = Partial<Record<'dob' | 'state' | 'sex' | 'tobacco' | 'coverage' | 'height' | 'weight', string>>;
 

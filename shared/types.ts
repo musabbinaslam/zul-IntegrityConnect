@@ -74,3 +74,50 @@ export interface Question {
   tag: string;
   options: QuestionOption[];
 }
+
+/** A client as stored. Fields are kept as typed in the form so a half-filled intake can be saved. */
+export interface SavedCondition {
+  categoryId: number;
+  name: string;
+  /** Question id to answer. */
+  answers: Record<string, string>;
+}
+
+export interface ClientData {
+  firstName: string;
+  lastName: string;
+  dob: string;
+  state: string;
+  sex: 'M' | 'F' | '';
+  tobacco: 'yes' | 'no' | '';
+  coverage: string;
+  feet: string;
+  inches: string;
+  weight: string;
+  conditions: SavedCondition[];
+}
+
+export interface LastQuote {
+  at: string; // ISO time
+  eligible: number;
+  lowestMonthly: number | null; // cents
+  lowestPlan: string | null;
+}
+
+export interface ClientBody {
+  data: ClientData;
+  lastQuote: LastQuote | null;
+}
+
+export interface ClientRecord extends ClientBody {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AppConfig {
+  /** "local" means no sign-in and nothing saved; only allowed outside production. */
+  auth: 'firebase' | 'local';
+  firebase: { apiKey: string; authDomain: string; projectId: string; appId: string } | null;
+  authEmulator: string | null;
+}

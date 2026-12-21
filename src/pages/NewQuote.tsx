@@ -7,14 +7,20 @@ interface Props {
   draft: Draft;
   onChange: (draft: Draft) => void;
   onSubmit: () => void;
-  loading: boolean;
+  onSaveDraft: () => void;
+  busy: 'quote' | 'draft' | null;
   error: string | null;
+  note: string | null;
+  /** True when editing a saved client. */
+  existing: boolean;
 }
 
 const COVERAGE_PRESETS = ['5000', '10000', '15000', '20000', '25000'];
 
-export function NewQuote({ draft, onChange, onSubmit, loading, error }: Props) {
+export function NewQuote({ draft, onChange, onSubmit, onSaveDraft, busy, error, note, existing }: Props) {
   const [tried, setTried] = useState(false);
+  const age = ageOn(draft.dob);
+  const name = `${draft.firstName} ${draft.lastName}`.trim();
   const errors: Errors = tried ? validate(draft) : {};
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => onChange({ ...draft, [key]: value });
 
@@ -33,14 +39,12 @@ export function NewQuote({ draft, onChange, onSubmit, loading, error }: Props) {
     });
   }
 
-  const age = ageOn(draft.dob);
-  const name = `${draft.firstName} ${draft.lastName}`.trim();
   const customCoverage = !COVERAGE_PRESETS.includes(draft.coverage);
 
   return (
     <form className="page" onSubmit={submit} noValidate>
       <header className="page-head">
-        <h1>New quote</h1>
+        <h1>{existing && name ? `Quote for ${name}` : 'New quote'}</h1>
         <p className="muted">Fill this in once. The same answers price the plans.</p>
       </header>
 
@@ -49,10 +53,10 @@ export function NewQuote({ draft, onChange, onSubmit, loading, error }: Props) {
           <section className="card pad">
             <h2>1. Client</h2>
             <div className="grid2">
-              <Field label="First name (optional)">
+              <Field label="First name">
                 {(id) => <input id={id} value={draft.firstName} autoComplete="off" onChange={(e) => set('firstName', e.target.value)} />}
               </Field>
-              <Field label="Last name (optional)">
+              <Field label="Last name">
                 {(id) => <input id={id} value={draft.lastName} autoComplete="off" onChange={(e) => set('lastName', e.target.value)} />}
               </Field>
               <Field label="Date of birth" error={errors.dob}>
@@ -145,9 +149,13 @@ export function NewQuote({ draft, onChange, onSubmit, loading, error }: Props) {
             <Row k="Coverage" v={Number(draft.coverage) > 0 ? `$${Number(draft.coverage).toLocaleString('en-US')}` : 'Not entered'} />
             <Row k="Health" v={draft.conditions.length === 0 ? 'No conditions' : `${draft.conditions.length} condition${draft.conditions.length > 1 ? 's' : ''}`} />
           </dl>
-          <button className="btn primary wide" type="submit" disabled={loading}>
-            {loading ? 'Finding plans…' : 'See plans'}
+          <button className="btn primary wide" type="submit" disabled={busy !== null}>
+            {busy === 'quote' ? 'Finding plans…' : 'See plans'}
           </button>
+          <button className="btn wide" type="button" disabled={busy !== null} onClick={onSaveDraft}>
+            {busy === 'draft' ? 'Saving…' : 'Save and finish later'}
+          </button>
+          <div role="status">{note && <p className="small">{note}</p>}</div>
           <div role="alert">
             {tried && Object.keys(errors).length > 0 && <p className="error">Fix the highlighted answers first.</p>}
             {error && <p className="error">{error}</p>}
