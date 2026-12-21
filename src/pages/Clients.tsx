@@ -1,3 +1,4 @@
+import { leading, STATUS_CHIP, STATUS_LABEL } from '../applications.ts';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ClientRecord } from '../../shared/types.ts';
@@ -68,7 +69,11 @@ export function Clients() {
                     <td>{c.data.state || '-'}</td>
                     <td>{Number(c.data.coverage) > 0 ? `$${Number(c.data.coverage).toLocaleString('en-US')}` : '-'}</td>
                     <td>
-                      {c.lastQuote ? (
+                      {leading(c.applications) ? (
+                        <span className={`chip ${STATUS_CHIP[leading(c.applications)!.status]}`}>
+                          {leading(c.applications)!.status === 'started' ? 'Application started' : STATUS_LABEL[leading(c.applications)!.status]}
+                        </span>
+                      ) : c.lastQuote ? (
                         <span className="chip level">
                           Quoted{c.lastQuote.lowestMonthly !== null ? `, from ${money(c.lastQuote.lowestMonthly)}` : ''}
                         </span>

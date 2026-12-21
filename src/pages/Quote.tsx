@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import type { LastQuote, QuoteResult } from '../../shared/types.ts';
-import { getClient, getQuotes, saveClient } from '../api.ts';
+import type { LastQuote, Plan, QuoteResult } from '../../shared/types.ts';
+import { addApplication, getClient, getQuotes, saveClient } from '../api.ts';
 import { clientName, emptyDraft, fromClientData, toClientData, toInput, type Draft } from '../form.ts';
 import { NewQuote } from './NewQuote.tsx';
 import { Plans } from './Plans.tsx';
@@ -91,9 +91,27 @@ export function Quote() {
     setBusy(null);
   }
 
+  async function trackApplication(plan: Plan): Promise<string | null> {
+    // Sample plans are made up, so they are never recorded.
+    if (result?.sample) return null;
+    if (!clientId) return 'This application is not tracked because the client is not saved.';
+    try {
+      await addApplication(clientId, {
+        carrier: plan.carrier,
+        plan: plan.name,
+        monthly: plan.prices.month ?? null,
+        coverage: Number(draft!.coverage) || 0,
+      });
+      return "The application is now on the client's page, where you can update its status.";
+    } catch {
+      return "The application could not be added to the client's page.";
+    }
+  }
+
   if (result) {
     return (
       <Plans
+        onApply={trackApplication}
         draft={draft}
         result={result}
         onEdit={() => setResult(null)}

@@ -45,6 +45,8 @@ export function Dashboard() {
         <>
           <dl className="stats">
             <Stat value={s.quotedThisWeek} label="Quoted in the last 7 days" />
+            <Stat value={s.applicationsOpen} label="Applications in progress" />
+            <Stat value={s.policiesPlaced} label="Policies placed" />
             <Stat value={s.formsWaiting} label="Client forms to review" />
             <Stat value={s.drafts} label="Unfinished intakes" />
             <Stat value={s.clients} label="Clients in total" link={<Link to="/clients">View clients</Link>} />
@@ -58,12 +60,12 @@ export function Dashboard() {
               ) : (
                 <ul className="rows">
                   {s.todos.map((t) => (
-                    <li key={t.clientId} className="todo">
+                    <li key={`${t.clientId}-${t.action}-${t.at}`} className="todo">
                       <div>
                         <Link className="strong" to={`/clients/${t.clientId}`}>{t.name}</Link>
                         <span className="muted small">{t.what} {ago(t.at)}.</span>
                       </div>
-                      <Link className="btn" to={`/quote/${t.clientId}`}>{t.action}</Link>
+                      <Link className="btn" to={t.href ?? `/quote/${t.clientId}`}>{t.action}</Link>
                     </li>
                   ))}
                 </ul>

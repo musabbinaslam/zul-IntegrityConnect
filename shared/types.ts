@@ -122,6 +122,7 @@ export interface Intake {
 export interface ClientRecord extends ClientBody {
   intake?: Intake | null;
   medical?: Medical | null;
+  applications?: Application[];
   id: string;
   createdAt: string;
   updatedAt: string;
@@ -227,4 +228,29 @@ export interface DirectorySearch {
 export interface Drug {
   name: string;
   strengths: string[];
+}
+
+/** Where an application stands after the agent clicked Apply. The agent updates it by hand. */
+export const APP_STATUSES = ['started', 'submitted', 'approved', 'placed', 'declined', 'withdrawn'] as const;
+export type AppStatus = (typeof APP_STATUSES)[number];
+
+export interface ApplicationInput {
+  carrier: string;
+  plan: string;
+  /** Monthly price in cents when the agent applied, or null when not known. */
+  monthly: number | null;
+  /** Coverage in dollars. */
+  coverage: number;
+}
+
+export interface ApplicationChange {
+  status: AppStatus;
+  policyNumber: string;
+  note: string;
+}
+
+export interface Application extends ApplicationInput, ApplicationChange {
+  id: string;
+  startedAt: string;
+  updatedAt: string;
 }

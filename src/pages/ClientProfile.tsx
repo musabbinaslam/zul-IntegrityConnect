@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { ClientRecord } from '../../shared/types.ts';
 import { deleteClient, getClient } from '../api.ts';
 import { ageOn, clientName, money, STATES } from '../form.ts';
+import { Applications } from './Applications.tsx';
 import { shortDate } from './Clients.tsx';
 import { MedicalProfile } from './Medical.tsx';
 
@@ -74,6 +75,7 @@ export function ClientProfile() {
               <p className="muted">Not quoted yet.</p>
             )}
           </section>
+          <Applications client={client} onSaved={setClient} />
           {client.intake && (
             <section className="card pad">
               <h2>From the client's form</h2>

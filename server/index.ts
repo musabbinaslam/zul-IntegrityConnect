@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { QuoteInput } from '../shared/types.ts';
 import { appConfig, localMode, requireUser, store } from './auth.ts';
+import { addApplication, changeApplication, parseApplicationChange, parseApplicationInput } from './applications.ts';
 import { parseClientBody } from './clients.ts';
 import { DirectoryError, searchDrugs, searchPharmacies, searchProviders } from './directory.ts';
 import { parseMedical } from './medical.ts';
@@ -186,6 +187,51 @@ app.put(
     const client = await store.setMedical(req.uid!, req.params.id, medical);
     if (client) res.json(client);
     else res.status(404).json({ error: 'Client not found.' });
+  }),
+);
+
+// Applications: started when the agent clicks Apply, then updated by hand as the carrier decides.
+app.post(
+  '/api/clients/:id/applications',
+  route(async (req, res) => {
+    const input = parseApplicationInput(req.body);
+    if (typeof input === 'string') {
+      res.status(400).json({ error: input });
+      return;
+    }
+    const client = await store.get(req.uid!, req.params.id);
+    if (!client) {
+      res.status(404).json({ error: 'Client not found.' });
+      return;
+    }
+    const next = addApplication(client.applications ?? [], input);
+    if (typeof next === 'string') res.status(400).json({ error: next });
+    else res.status(201).json(await store.setApplications(req.uid!, client.id, next));
+  }),
+);
+
+app.put(
+  '/api/clients/:id/applications/:appId',
+  route(async (req, res) => {
+    const change = parseApplicationChange(req.body);
+    if (typeof change === 'string') {
+      res.status(400).json({ error: change });
+      return;
+    }
+    const client = await store.get(req.uid!, req.params.id);
+    const next = client && changeApplication(client.applications ?? [], req.params.appId, change);
+    if (!client || !next) res.status(404).json({ error: 'Application not found.' });
+    else res.json(await store.setApplications(req.uid!, client.id, next));
+  }),
+);
+
+app.delete(
+  '/api/clients/:id/applications/:appId',
+  route(async (req, res) => {
+    const client = await store.get(req.uid!, req.params.id);
+    const list = client?.applications ?? [];
+    if (!client || !list.some((a) => a.id === req.params.appId)) res.status(404).json({ error: 'Application not found.' });
+    else res.json(await store.setApplications(req.uid!, client.id, list.filter((a) => a.id !== req.params.appId)));
   }),
 );
 

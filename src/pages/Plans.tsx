@@ -17,11 +17,13 @@ const BENEFIT_NOTE: Record<Benefit, string> = {
   Other: '',
 };
 
-export function Plans({ draft, result, onEdit, notice }: {
+export function Plans({ draft, result, onEdit, notice, onApply }: {
   draft: Draft;
   result: QuoteResult;
   onEdit: () => void;
   notice: string | null;
+  /** Records the application on the client. Resolves to a sentence for the agent, or null to say nothing. */
+  onApply?: (plan: Plan) => Promise<string | null>;
 }) {
   const [pay, setPay] = useState<PayMode>('month');
   const [hiddenBenefits, setHiddenBenefits] = useState<Benefit[]>([]);
@@ -44,7 +46,7 @@ export function Plans({ draft, result, onEdit, notice }: {
   ].join(', ');
   const coverage = `$${Number(draft.coverage).toLocaleString('en-US')}`;
 
-  const [applied, setApplied] = useState<{ plan: Plan; extension: boolean } | null>(null);
+  const [applied, setApplied] = useState<{ plan: Plan; extension: boolean; tracked: string | null } | null>(null);
 
   function apply(plan: Plan) {
     const { conditions: _health, ...basics } = toInput(draft);
@@ -53,7 +55,8 @@ export function Plans({ draft, result, onEdit, notice }: {
     const extension = document.documentElement.hasAttribute('data-quote-autofill');
     if (extension) window.postMessage({ type: 'quote-autofill:handoff', client }, location.origin);
     if (plan.portalUrl) window.open(plan.portalUrl, '_blank', 'noopener');
-    setApplied({ plan, extension });
+    setApplied({ plan, extension, tracked: null });
+    onApply?.(plan).then((tracked) => setApplied((now) => (now?.plan === plan ? { ...now, tracked } : now)));
   }
 
   const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
@@ -91,6 +94,7 @@ export function Plans({ draft, result, onEdit, notice }: {
             {applied.extension
               ? `${name || 'This client'} is ready in the autofill extension. ${applied.plan.portalUrl ? `${applied.plan.carrier}'s agent site opened in a new tab: sign in` : `Open ${applied.plan.carrier}'s agent site, sign in`}, go to the application page, then click the Quote Autofill icon and choose "Fill this page".`
               : `The autofill extension was not found in this browser, so nothing will be filled in for you.${applied.plan.portalUrl ? ` ${applied.plan.carrier}'s agent site opened in a new tab.` : ''} Install the extension, reload this page and click Apply again.`}
+            {applied.tracked && ` ${applied.tracked}`}
           </p>
         )}
       </div>

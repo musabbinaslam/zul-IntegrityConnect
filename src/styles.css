@@ -230,3 +230,14 @@ a.strong { font-weight: 600; color: var(--ink); }
   .rows li:has(.entry) { flex-wrap: wrap; justify-content: space-between; }
   .rows li .entry { flex-basis: 100%; }
 }
+
+/* Applications on the client page */
+.apps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.apps li { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; border-top: 1px solid var(--line); }
+.apps li:last-child { padding-bottom: 0; }
+.app-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.app-fields { display: flex; flex-wrap: wrap; gap: 12px; }
+.app-fields .field { flex: 1 1 180px; }
+.center-y { align-items: center; flex-wrap: wrap; }
+.strong { font-weight: 600; }
+.stat { flex-basis: 280px; }

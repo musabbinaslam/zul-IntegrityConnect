@@ -1,6 +1,8 @@
 import type {
   AppConfig,
   ClientBody,
+  ApplicationChange,
+  ApplicationInput,
   ClientRecord,
   DirectorySearch,
   Drug,
@@ -91,3 +93,11 @@ export const searchPharmacies = (q: string, zip: string, miles: number) =>
   request<DirectorySearch>(`/api/directory/pharmacies?${query({ q, zip, miles })}`);
 export const searchDrugs = (q: string, signal?: AbortSignal) =>
   request<Drug[]>(`/api/directory/drugs?${query({ q })}`, { signal });
+
+const apps = (id: string) => `/api/clients/${encodeURIComponent(id)}/applications`;
+export const addApplication = (id: string, input: ApplicationInput) =>
+  request<ClientRecord>(apps(id), { method: 'POST', body: JSON.stringify(input) });
+export const changeApplication = (id: string, appId: string, change: ApplicationChange) =>
+  request<ClientRecord>(`${apps(id)}/${encodeURIComponent(appId)}`, { method: 'PUT', body: JSON.stringify(change) });
+export const removeApplication = (id: string, appId: string) =>
+  request<ClientRecord>(`${apps(id)}/${encodeURIComponent(appId)}`, { method: 'DELETE' });

@@ -56,6 +56,10 @@ npm start
 
 `npm start` serves both the API and the built front end on `PORT` (default 3001). It refuses to start unless Firebase is configured, so the app is never public without sign-in. Put it behind HTTPS.
 
+## Applications
+
+Clicking Apply on a plan adds an application to that client's page (carrier, plan, monthly price, coverage, date). The agent then updates its status by hand: Started, Submitted to carrier, Approved, Policy placed, Declined or Withdrawn, with an optional policy number and note. The dashboard counts applications in progress and policies placed, and asks for a status update when an application has sat at Started for two days. Statuses are not read from carriers: CSG has no application data. Applications are not recorded for unsaved clients or for sample plans.
+
 ## Medical profile
 
 A client's page lists their prescriptions, providers and pharmacies. Each has an Add button that opens a search:
@@ -129,7 +133,7 @@ npm run typecheck
 
 ## Not built yet
 
-- Tracking applications and placed policies (so the dashboard has no counts for them), documents.
+- Reading application status from carriers (the agent updates it by hand), commissions, documents.
 - Term and IUL quoting, plan details, side-by-side compare.
 - Sending the form link by text or email from the platform (the agent copies the link for now).
 - Per-carrier field mappings for the extension, and publishing it to the Chrome Web Store.

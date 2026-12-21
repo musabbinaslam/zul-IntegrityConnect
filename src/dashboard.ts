@@ -1,5 +1,6 @@
 // Works out what the dashboard shows from the agent's saved clients.
 import type { ClientRecord } from '../shared/types.ts';
+import { isOpen } from './applications.ts';
 import { clientName, money } from './form.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -9,6 +10,8 @@ export interface Todo {
   name: string;
   what: string;
   action: string;
+  /** Where the button goes. Defaults to the client's intake. */
+  href?: string;
   at: string;
 }
 
@@ -23,6 +26,8 @@ export interface Summary {
   quotedThisWeek: number;
   formsWaiting: number;
   drafts: number;
+  applicationsOpen: number;
+  policiesPlaced: number;
   todos: Todo[];
   activity: Activity[];
 }
@@ -34,6 +39,8 @@ export function summarize(clients: ClientRecord[], now = new Date()): Summary {
   let quotedThisWeek = 0;
   let formsWaiting = 0;
   let drafts = 0;
+  let applicationsOpen = 0;
+  let policiesPlaced = 0;
 
   for (const c of clients) {
     const name = clientName(c.data);
@@ -49,6 +56,20 @@ export function summarize(clients: ClientRecord[], now = new Date()): Summary {
       drafts += 1;
       todos.push({ clientId: c.id, name, what: 'Intake started but not finished.', action: 'Finish intake', at: c.updatedAt });
     }
+    for (const a of c.applications ?? []) {
+      const plan = `${a.carrier} ${a.plan}`;
+      if (isOpen(a)) applicationsOpen += 1;
+      if (a.status === 'placed') {
+        policiesPlaced += 1;
+        activity.push({ clientId: c.id, text: `${name}: policy placed with ${plan}`, at: a.updatedAt });
+      } else {
+        activity.push({ clientId: c.id, text: `${name}: application started with ${plan}`, at: a.startedAt });
+      }
+      // An application left at "started" for two days probably needs its status updated.
+      if (a.status === 'started' && Date.parse(a.startedAt) <= now.getTime() - 2 * DAY) {
+        todos.push({ clientId: c.id, name, what: `Application with ${plan} is still marked as started.`, action: 'Update status', href: `/clients/${c.id}`, at: a.startedAt });
+      }
+    }
     if (c.intake) activity.push({ clientId: c.id, text: `${name} sent in "${c.intake.formName}"`, at: c.intake.at });
     else activity.push({ clientId: c.id, text: `${name} added`, at: c.createdAt });
   }
@@ -57,7 +78,7 @@ export function summarize(clients: ClientRecord[], now = new Date()): Summary {
   todos.sort((a, b) => Number(b.action === 'Review and quote') - Number(a.action === 'Review and quote') || a.at.localeCompare(b.at));
   activity.sort((a, b) => b.at.localeCompare(a.at));
 
-  return { clients: clients.length, quotedThisWeek, formsWaiting, drafts, todos: todos.slice(0, 8), activity: activity.slice(0, 6) };
+  return { clients: clients.length, quotedThisWeek, formsWaiting, drafts, applicationsOpen, policiesPlaced, todos: todos.slice(0, 8), activity: activity.slice(0, 6) };
 }
 
 export function greeting(now = new Date()): string {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ClientData, ClientRecord } from '../shared/types.ts';
+import type { Application, ClientData, ClientRecord } from '../shared/types.ts';
 import { ago, greeting, summarize } from './dashboard.ts';
 
 const now = new Date(2026, 11, 21, 15, 0);
@@ -10,6 +10,29 @@ const client = (id: string, first: string, over: Partial<ClientRecord>): ClientR
 });
 const quote = (daysAgo: number) => ({ at: iso(daysAgo), eligible: 6, lowestMonthly: 6883, lowestPlan: 'AFLAC Preferred' });
 const intake = (daysAgo: number) => ({ formName: 'Intake', at: iso(daysAgo), extra: [] });
+
+const app = (status: Application['status'], daysAgo: number, plan = 'Eagle Select 2'): Application => ({
+  id: `${status}-${daysAgo}`, carrier: 'Americo', plan, monthly: 8436, coverage: 15000, status, policyNumber: '', note: '',
+  startedAt: iso(daysAgo), updatedAt: iso(daysAgo),
+});
+
+describe('applications on the dashboard', () => {
+  const s = summarize([
+    client('a', 'Ann', { lastQuote: quote(5), applications: [app('started', 3), app('declined', 4, 'Other')] }),
+    client('b', 'Bob', { lastQuote: quote(5), applications: [app('started', 0), app('submitted', 1, 'B'), app('placed', 1, 'C')] }),
+  ], now);
+  it('counts open applications and placed policies', () => {
+    expect(s).toMatchObject({ applicationsOpen: 3, policiesPlaced: 1 });
+  });
+  it('asks for a status update only when an application has sat at started for two days', () => {
+    expect(s.todos).toEqual([
+      { clientId: 'a', name: 'Ann Test', what: 'Application with Americo Eagle Select 2 is still marked as started.', action: 'Update status', href: '/clients/a', at: iso(3) },
+    ]);
+  });
+  it('puts placed policies in the activity list', () => {
+    expect(s.activity.map((x) => x.text)).toContain('Bob Test: policy placed with Americo C');
+  });
+});
 
 describe('summarize', () => {
   const clients = [
@@ -36,7 +59,7 @@ describe('summarize', () => {
     expect(s.activity[1].text).toBe('Quoted Test quoted: 6 plans likely eligible, from $68.83 a month');
   });
   it('handles no clients', () => {
-    expect(summarize([], now)).toEqual({ clients: 0, quotedThisWeek: 0, formsWaiting: 0, drafts: 0, todos: [], activity: [] });
+    expect(summarize([], now)).toEqual({ clients: 0, quotedThisWeek: 0, formsWaiting: 0, drafts: 0, applicationsOpen: 0, policiesPlaced: 0, todos: [], activity: [] });
   });
 });
 
