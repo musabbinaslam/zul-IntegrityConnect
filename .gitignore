@@ -1,2 +1,5 @@
 scripts/csg_trial_output/
 __pycache__/
+node_modules/
+dist/
+.env
