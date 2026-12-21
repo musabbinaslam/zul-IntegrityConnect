@@ -99,6 +99,10 @@ How it behaves:
 
 Field matching is general (it reads labels and field names), so it has not been checked against any real carrier application. Where a carrier's form is not recognised, add exact mappings in `extension/src/carriers.ts`; the file explains how.
 
+It also handles dropdowns that are built from buttons and lists rather than a real select box, and looks again after filling, so a product list that only unlocks once gender, date of birth and state are in gets filled too. The product is chosen only when the plan's name clearly matches one choice; risk class is left for the agent. `extension/demo/quote-tool.html` is a practice page laid out this way.
+
+To write an exact map for a carrier, open its form, open the extension and click **Copy this page's fields**. That copies how each field is named and what choices it offers, never what is typed into it.
+
 ## Checks
 
 ```bash

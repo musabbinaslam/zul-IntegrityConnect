@@ -14,3 +14,5 @@ button { font: inherit; cursor: pointer; }
 .primary:disabled { opacity: 0.6; cursor: default; }
 .link { align-self: flex-start; min-height: 32px; padding: 0; border: 0; background: none; color: #8c2a1e; font-size: 13px; }
 :focus-visible { outline: 2px solid #1f5fd1; outline-offset: 2px; }
+#setup { margin-top: 6px; padding-top: 10px; border-top: 1px solid #e1e6ee; }
+.link.plain { color: #1f5fd1; }

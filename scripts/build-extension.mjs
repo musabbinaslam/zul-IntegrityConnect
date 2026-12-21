@@ -2,7 +2,7 @@
 import { build } from 'esbuild';
 
 await build({
-  entryPoints: ['background', 'platform', 'popup', 'fill'].map((name) => `extension/src/${name}.ts`),
+  entryPoints: ['background', 'platform', 'popup', 'fill', 'capture'].map((name) => `extension/src/${name}.ts`),
   outdir: 'extension/dist',
   bundle: true,
   format: 'iife',

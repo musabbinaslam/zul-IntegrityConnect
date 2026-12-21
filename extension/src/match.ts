@@ -6,14 +6,14 @@ export type Key =
   | 'firstName' | 'lastName' | 'fullName'
   | 'dob' | 'dobMonth' | 'dobDay' | 'dobYear' | 'age'
   | 'sex' | 'state' | 'tobacco'
-  | 'heightFeet' | 'heightInches' | 'heightTotal' | 'weight' | 'coverage';
+  | 'heightFeet' | 'heightInches' | 'heightTotal' | 'weight' | 'coverage' | 'product';
 
 export const KEY_LABEL: Record<Key, string> = {
   firstName: 'First name', lastName: 'Last name', fullName: 'Name',
   dob: 'Date of birth', dobMonth: 'Birth month', dobDay: 'Birth day', dobYear: 'Birth year', age: 'Age',
   sex: 'Sex', state: 'State', tobacco: 'Tobacco',
   heightFeet: 'Height (feet)', heightInches: 'Height (inches)', heightTotal: 'Height', weight: 'Weight',
-  coverage: 'Coverage amount',
+  coverage: 'Coverage amount', product: 'Product',
 };
 
 export interface FieldInfo {
@@ -51,6 +51,7 @@ const RULES: [Key, RegExp, RegExp?][] = [
   ['heightTotal', /\bheight\b/],
   ['weight', /\b(weight|lbs|pounds)\b/],
   ['coverage', /\b(face amount|face value|coverage amount|benefit amount|death benefit|amount of insurance|amount of coverage|face)\b/, /\b(existing|replac\w*|other|current|in force)\b/],
+  ['product', /^(select (a |your )?)?(product|plan)( name)?( product| plan)?$/],
   ['state', /\bstate\b/, /\b(birth|born|licen\w*|issued|drivers?|united)\b/],
   ['fullName', /\b(full name|insured name|applicant name|name of (proposed )?insured)\b|^(proposed )?(insured|applicant)? ?name$/, /\b(middle|maiden|plan|product)\b/],
 ];
@@ -116,6 +117,7 @@ export function textValue(key: Key, c: Handoff, info: FieldInfo, today = new Dat
     case 'weight': return String(c.weightLb);
     case 'coverage': return String(c.coverage);
     case 'tobacco': return null;
+    case 'product': return null;
   }
 }
 
@@ -148,8 +150,24 @@ export function candidates(key: Key, c: Handoff, today = new Date()): string[] {
 
 const loose = (s: string) => s.replace(/[^a-z0-9'"$,.]+/gi, ' ').trim().toLowerCase();
 
+/**
+ * The carrier's own list may word the plan differently ("Express Select" against "Final Expense Express Select"),
+ * so a product matches when one name contains the other, and only when exactly one option does.
+ */
+function pickProduct(c: Handoff, options: { value: string; text: string }[]): number {
+  const plan = loose(c.plan?.name ?? '');
+  if (plan.length < 4) return -1;
+  const exact = options.findIndex((o) => loose(o.text) === plan);
+  if (exact !== -1) return exact;
+  const close = options
+    .map((o, i) => ({ i, text: loose(o.text) }))
+    .filter((o) => o.text.length >= 4 && (o.text.includes(plan) || plan.includes(o.text)));
+  return close.length === 1 ? close[0].i : -1;
+}
+
 /** Index of the option that matches, or -1. Only exact matches count: a wrong pick is worse than a blank. */
 export function pickOption(key: Key, c: Handoff, options: { value: string; text: string }[], today = new Date()): number {
+  if (key === 'product') return pickProduct(c, options);
   for (const wanted of candidates(key, c, today).map(loose)) {
     const index = options.findIndex((o) => loose(o.text) === wanted || loose(o.value) === wanted);
     if (index !== -1) return index;

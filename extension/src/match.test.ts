@@ -101,3 +101,26 @@ describe('mapFor', () => {
     expect(mapFor('notexamplecarrier.com', maps)).toBeNull();
   });
 });
+
+describe('product dropdowns', () => {
+  const withPlan = (name: string): Handoff => ({ ...client, plan: { carrier: 'Carrier', name } });
+  const options = ['Express Solution', 'Immediate Solution', '10-Pay Solution'].map((text) => ({ value: '', text }));
+  it('recognises a product or plan field but not other fields that mention a plan', () => {
+    expect(matchKey({ text: 'Product', type: 'select' })).toBe('product');
+    expect(matchKey({ text: 'Select a product', type: 'select' })).toBe('product');
+    expect(matchKey({ text: 'Plan name', type: 'select' })).toBe('product');
+    expect(matchKey({ text: 'Existing plan with another company', type: 'text' })).toBeNull();
+  });
+  it('picks the product when the names match or one contains the other', () => {
+    expect(pickOption('product', withPlan('Express Solution'), options)).toBe(0);
+    expect(pickOption('product', withPlan('Immediate Solution Level'), options)).toBe(1);
+  });
+  it('picks nothing when the plan could be more than one product, or none', () => {
+    expect(pickOption('product', withPlan('Solution'), options)).toBe(-1);
+    expect(pickOption('product', withPlan('Eagle Select 2'), options)).toBe(-1);
+    expect(pickOption('product', { ...client, plan: null }, options)).toBe(-1);
+  });
+  it('never types a product into a text box', () => {
+    expect(textValue('product', withPlan('Express Solution'), { text: 'Product', type: 'text' })).toBeNull();
+  });
+});

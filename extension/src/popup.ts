@@ -1,4 +1,5 @@
 import type { Handoff } from '../../shared/types.ts';
+import type { Capture } from './capture.ts';
 import type { FillReport } from './fill.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -60,6 +61,32 @@ async function fill(client: Handoff) {
     button.disabled = false;
   }
 }
+
+// Setup help: copies how this page's fields are named (never what is typed in them), to write an exact map for the carrier.
+async function capture() {
+  const note = $('captured');
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id) throw new Error('no tab');
+    const target = { tabId: tab.id, allFrames: true };
+    await chrome.scripting.executeScript({ target, files: ['dist/capture.js'] });
+    const results = await chrome.scripting.executeScript({
+      target,
+      func: () => (globalThis as unknown as { __quoteCapture: () => Capture }).__quoteCapture(),
+    });
+    const frames = results.map((r) => r.result).filter((r): r is Capture => Boolean(r) && r!.fields.length > 0);
+    const count = frames.reduce((n, f) => n + f.fields.length, 0);
+    if (count === 0) {
+      note.textContent = 'No form fields were found on this page.';
+      return;
+    }
+    await navigator.clipboard.writeText(JSON.stringify(frames, null, 1));
+    note.textContent = `Copied ${count} field${count === 1 ? '' : 's'}. Paste it to whoever sets up your carrier maps. It holds field names and choices only, nothing typed into the page.`;
+  } catch {
+    note.textContent = 'This page cannot be read. Open the carrier form in a normal tab and try again.';
+  }
+}
+$('capture').addEventListener('click', capture);
 
 chrome.runtime.sendMessage({ type: 'get' }, (response: { client: Handoff | null }) => {
   const client = response?.client ?? null;

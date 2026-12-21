@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Practice: carrier quote tool</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #f6f7f9; color: #1d2433; }
+  main { max-width: 640px; margin: 48px auto; padding: 0 16px; }
+  .card { background: #fff; border: 1px solid #d9dde5; border-radius: 6px; padding: 24px; display: flex; flex-direction: column; gap: 18px; }
+  h1 { font-size: 30px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 0; }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; } .row > * { flex: 1 1 150px; }
+  .dd { position: relative; }
+  .dd > button, input { width: 100%; box-sizing: border-box; height: 48px; padding: 0 14px; border: 1px solid #8b93a3; border-radius: 4px; background: #fff; font: inherit; text-align: left; color: #5b6475; }
+  .dd > button[aria-disabled="true"] { background: #f1f2f4; cursor: not-allowed; }
+  .dd > button.has { color: #1d2433; }
+  .dd ul { position: absolute; z-index: 2; left: 0; right: 0; top: 50px; margin: 0; padding: 4px 0; list-style: none; background: #fff; border: 1px solid #8b93a3; border-radius: 4px; max-height: 220px; overflow: auto; }
+  .dd li { padding: 8px 14px; cursor: pointer; } .dd li:hover { background: #eef2fb; }
+  .go { height: 48px; border: 0; border-radius: 4px; background: #1560b0; color: #fff; font: inherit; font-weight: 600; }
+  .note { font-size: 13px; color: #5b6475; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Let's get started</h1>
+  <p>Practice page. It is laid out like a carrier's quote tool, with dropdowns that are not ordinary select boxes and a product list that unlocks after the first row is filled.</p>
+  <div class="card">
+    <h2>General information</h2>
+    <div class="row">
+      <div class="dd" data-options="Male|Female"><button type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false">Gender</button></div>
+      <input type="text" placeholder="Date of Birth" aria-label="Date of Birth" id="dob">
+      <div class="dd" data-options="Alabama|Alaska|Arizona|California|Florida|Texas"><button type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false">Issue State</button></div>
+    </div>
+    <h2>Select a product</h2>
+    <div class="dd" id="product" data-options="Express Solution|Immediate Solution|10-Pay Solution|Easy Solution"><button type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-disabled="true">Product</button></div>
+    <h2>Select a risk class</h2>
+    <div class="dd" id="risk" data-options="Preferred Non-Tobacco|Standard Non-Tobacco|Standard Tobacco"><button type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-disabled="true">Risk Class</button></div>
+    <button class="go" type="button" onclick="alert('Practice page: nothing is sent anywhere.')">Continue</button>
+    <p class="note">Nothing typed here leaves your computer.</p>
+  </div>
+</main>
+<script>
+  const state = {};
+  const unlock = () => {
+    const ready = state['Gender'] && state['Issue State'] && document.getElementById('dob').value.trim();
+    for (const id of ['product', 'risk']) document.querySelector(`#${id} button`).setAttribute('aria-disabled', ready ? 'false' : 'true');
+  };
+  document.getElementById('dob').addEventListener('input', unlock);
+  for (const dd of document.querySelectorAll('.dd')) {
+    const button = dd.querySelector('button');
+    const prompt = button.textContent;
+    const close = () => { dd.querySelector('ul')?.remove(); button.setAttribute('aria-expanded', 'false'); };
+    button.addEventListener('mousedown', () => {
+      if (button.getAttribute('aria-disabled') === 'true') return;
+      if (dd.querySelector('ul')) return close();
+      const list = document.createElement('ul');
+      list.setAttribute('role', 'listbox');
+      for (const text of dd.dataset.options.split('|')) {
+        const li = document.createElement('li');
+        li.setAttribute('role', 'option');
+        li.textContent = text;
+        li.addEventListener('click', () => { button.textContent = text; button.classList.add('has'); state[prompt] = text; close(); unlock(); });
+        list.append(li);
+      }
+      dd.append(list);
+      button.setAttribute('aria-expanded', 'true');
+    });
+  }
+</script>
+</body>
+</html>
