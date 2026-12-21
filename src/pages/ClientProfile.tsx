@@ -20,7 +20,7 @@ export function ClientProfile() {
     return (
       <div className="page">
         <p className="error" role="alert">{error}</p>
-        <Link to="/">Back to clients</Link>
+        <Link to="/clients">Back to clients</Link>
       </div>
     );
   }
@@ -36,7 +36,7 @@ export function ClientProfile() {
   async function remove() {
     try {
       await deleteClient(client!.id);
-      navigate('/');
+      navigate('/clients');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete. Try again.');
       setConfirming(false);
@@ -45,7 +45,7 @@ export function ClientProfile() {
 
   return (
     <div className="page">
-      <Link className="back" to="/">Back to clients</Link>
+      <Link className="back" to="/clients">Back to clients</Link>
       <header className="page-head row">
         <div className="who">
           <div className="avatar" aria-hidden="true">{initials}</div>

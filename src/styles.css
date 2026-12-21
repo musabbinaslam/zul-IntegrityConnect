@@ -188,3 +188,16 @@ textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line-strong)
 .public h1 { font-size: 28px; }
 .public-form { margin-top: 8px; display: flex; flex-direction: column; gap: 22px; }
 .public-form label, .public-form legend { font-size: 15px; color: var(--ink); }
+
+/* Dashboard */
+.stats { display: flex; flex-wrap: wrap; gap: 16px; }
+.stat { flex: 1 1 170px; padding: 18px 20px; display: flex; flex-direction: column; gap: 4px; }
+.stat dd { font: 700 32px/1.1 'Space Grotesk', sans-serif; font-variant-numeric: tabular-nums; }
+.stat dt { color: var(--muted); font-size: 14px; }
+.stat a { font-size: 13px; font-weight: 600; padding-top: 6px; }
+.todo { align-items: center; }
+.todo div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+a.strong { font-weight: 600; color: var(--ink); }
+.rows.stacked li { flex-direction: column; gap: 2px; }
+.rows.stacked a { color: var(--ink); text-decoration: none; }
+.rows.stacked a:hover { text-decoration: underline; }

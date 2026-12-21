@@ -34,7 +34,7 @@ export function Quote() {
     return (
       <div className="page">
         {error ? <p className="error" role="alert">{error}</p> : <p className="muted" role="status">Loading client…</p>}
-        {error && <Link to="/">Back to clients</Link>}
+        {error && <Link to="/clients">Back to clients</Link>}
       </div>
     );
   }

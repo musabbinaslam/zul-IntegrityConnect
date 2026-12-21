@@ -3,6 +3,7 @@
 Quoting platform for life-insurance agents. So far it has:
 
 - **Sign in**: each agent signs in with email and password (Firebase Authentication).
+- **Dashboard**: what needs the agent's attention (client forms to review, unfinished intakes), counts, and recent activity.
 - **Clients**: the agent's saved clients, with a profile for each. Agents only see their own.
 - **New quote**: the agent enters the client, coverage and health conditions once. A quote with a name on it is saved as a client; a half-filled intake can be saved and finished later.
 - **Forms**: the agent builds an intake form and sends the client a link. The client fills it in on their phone with no sign-in, and the answers arrive as a new client ready to quote.
@@ -104,6 +105,7 @@ npm run typecheck
 | `server/forms.ts`, `server/ratelimit.ts` | Form and submission checks, limits on the public form routes |
 | `server/quote.ts` | Turns our form into a CSG request and the CSG response into plans |
 | `server/sample.ts` | Made-up data used when there is no key |
+| `src/pages/Dashboard.tsx`, `src/dashboard.ts` | Dashboard and the logic behind its counts |
 | `src/pages/SignIn.tsx`, `Clients.tsx`, `ClientProfile.tsx` | Sign-in, client list, client profile |
 | `src/pages/Forms.tsx`, `FormEditor.tsx`, `PublicForm.tsx` | Forms list, form builder, the form the client fills in |
 | `src/pages/Quote.tsx`, `NewQuote.tsx` | New quote screen and saving |
@@ -116,7 +118,7 @@ npm run typecheck
 
 ## Not built yet
 
-- Dashboard, medical profile tabs (prescriptions, providers, pharmacy), documents.
+- Tracking applications and placed policies (so the dashboard has no counts for them), medical profile tabs (prescriptions, providers, pharmacy), documents.
 - Medication search, Term and IUL quoting, plan details, side-by-side compare.
 - Sending the form link by text or email from the platform (the agent copies the link for now).
 - Per-carrier field mappings for the extension, and publishing it to the Chrome Web Store.
