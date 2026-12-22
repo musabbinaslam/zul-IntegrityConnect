@@ -101,6 +101,7 @@ export function Plans({ draft, result, onEdit, notice, onApply }: {
       firstName: input.firstName,
       lastName: input.lastName,
       dob: input.dob,
+      ...(input.dob ? {} : { age: input.age }),
       state: input.state,
       sex: input.sex,
       tobacco: input.tobacco,

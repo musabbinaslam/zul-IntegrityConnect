@@ -11,6 +11,7 @@ import { Quote } from './pages/Quote.tsx';
 import { Learning, Marketing } from './pages/Resources.tsx';
 import { Calendar, Notifications, Production, Reports, useNotices } from './pages/Sections.tsx';
 import { SignIn } from './pages/SignIn.tsx';
+import { usePlugin } from './plugin.ts';
 
 export const BRAND = 'Your brand';
 
@@ -24,6 +25,7 @@ export function App() {
 }
 
 function Shell({ email, local, signOut }: { email: string; local: boolean; signOut: () => void }) {
+  usePlugin();
   // Counted again on every page change, so the bell follows what the agent just did.
   const { unread } = useNotices(useLocation().pathname);
 

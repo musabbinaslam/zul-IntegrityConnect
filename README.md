@@ -89,23 +89,45 @@ Build it:
 npm run build:extension
 ```
 
-Install it for testing: open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the `extension` folder. Try it on the practice form at `extension/demo/carrier-form.html`.
+Install it for testing: open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the `extension` folder. Then try the practice forms below.
 
 Before using it with the deployed platform, replace `https://your-platform-domain.example/*` in `extension/manifest.json` with the platform's real address and rebuild.
 
 How it behaves:
 
-- It fills name, date of birth, age, state, sex, tobacco, height, weight and coverage amount. Health answers are not handed over or filled.
-- It only fills empty fields, never submits, and lists what it filled and what it left alone.
-- It leaves alone anything about another person (beneficiary, owner, payor, agent) and never touches passwords, SSN, email, phone, address or payment fields.
+- It fills name, date of birth, age, state, sex, tobacco, height, weight, coverage amount and product.
+- It only fills empty fields, never submits, and lists what it filled, what needs a yes from the agent and what it left alone.
+- It never touches Social Security numbers, bank or card details, signatures, sign-ins, authorisations or the producer's own statements. Those are recognised in code and are not sent to the server or the AI.
 - It can only read a carrier page at the moment the agent clicks **Fill this page** on that tab. It has no standing access to any carrier site and never sees carrier logins.
-- The client is held in memory only, for at most two hours, and is wiped when the browser closes or the agent clicks **Clear this client**.
+- The client is held in memory only, for at most two hours, and is wiped when the browser closes or the agent clicks **Clear this client**. A new client replaces the old one, and one that cannot be read clears it.
+- A quote made by age has no date of birth, so that is left for the agent. The tobacco answer covers the last 12 months, so a question about another period is left too unless that answer settles it.
 
-Field matching is general (it reads labels and field names), so it has not been checked against any real carrier application. Where a carrier's form is not recognised, add exact mappings in `extension/src/carriers.ts`; the file explains how.
+### How it learns
 
-It also handles dropdowns that are built from buttons and lists rather than a real select box, and looks again after filling, so a product list that only unlocks once gender, date of birth and state are in gets filled too. The product is chosen only when the plan's name clearly matches one choice; risk class is left for the agent. `extension/demo/quote-tool.html` is a practice page laid out this way.
+For each unanswered question on the page, the cheapest way that works is used:
 
-To write an exact map for a carrier, open its form, open the extension and click **Copy this page's fields**. That copies how each field is named and what choices it offers, never what is typed into it.
+1. **Memory.** The same wording, heading and choices were confirmed before. Filled, no AI.
+2. **Our rules** (`extension/src/match.ts`). "Desired coverage" is the coverage amount. Filled, no AI.
+3. **Not confirmed yet.** Seen before, seen under another heading, or a common wording from 15 carriers' public applications (`server/formWordings.ts`). The agent confirms it once.
+4. **AI** (`server/ai.ts`). A low-cost model reads the question; only what it is unsure about goes to a stronger one. The answer is saved, so the same question is not paid for again, and the agent confirms it before anything is filled.
+
+What an agent confirms is shared with every agent. **Wrong?** beside a filled field corrects it, and two agents who disagree put it back to "ask first". If a carrier changes a page, only the changed questions count as new.
+
+The memory (`questions` in Firestore, `.cache/questions.json` in local mode) holds what a question *means*, never a client's answer. The client's name, and anything that looks like a date, phone number, email or long number, is taken out of a question before it leaves the page.
+
+**Health questions** are always answered by the agent, in the popup. The answer is kept with the held client. When another page asks the same thing, the earlier answer is shown next to it, but only if the conditions, the time period, what happened and every exception are the same. The time period the AI reports is checked against the words on the page. Without the AI, only identical wording counts as the same.
+
+The extension has no sign-in of its own. It asks through the open platform tab, so keep that tab open and signed in. Without it only our rules are used.
+
+### Turning on the AI
+
+It works without AI: unknown questions are listed and the agent says what they ask for. To turn AI on, create a key at platform.claude.com and put it in `.env` as `ANTHROPIC_API_KEY`, then restart. (On a development machine `ant auth login` with `ANTHROPIC_PROFILE=default` in `.env` also works; ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart.) `AI_DAILY_CALLS` caps the calls per day. Each call is logged with its size, never its content. The stronger model needs an account with 30-day data retention.
+
+### Practice forms
+
+With `npm run dev` running, open `http://localhost:5173/extension/demo/practice.html`. They are made up and send nothing anywhere. No real carrier application has been checked yet. Before using this on one, check that the carrier's terms allow automated filling.
+
+Where a carrier's form needs exact mappings, add them in `extension/src/carriers.ts`; the file explains how. To collect the field names, open the form, open the extension and click **Copy this page's fields**. That copies how each field is named and what choices it offers, never what is typed into it.
 
 ## Checks
 
@@ -135,7 +157,10 @@ npm run typecheck
 | `src/pages/Plans.tsx` | Compare plans screen |
 | `shared/types.ts` | Types used by both sides |
 | `extension/src/match.ts` | Decides which client detail a carrier field is asking for |
-| `extension/src/fill.ts` | Fills the carrier page |
+| `extension/src/scan.ts`, `fill.ts` | Reads the questions on a carrier page, and fills it |
+| `shared/questions.ts` | What is never filled, and when two health questions are the same |
+| `server/questions.ts`, `server/ai.ts` | Learned questions, and the AI for new ones |
+| `src/plugin.ts` | Passes the extension's lookups to the server |
 | `extension/src/carriers.ts` | Exact per-carrier field mappings (empty for now) |
 | `scripts/csg_trial_test.py` | Standalone script from the CSG trial |
 

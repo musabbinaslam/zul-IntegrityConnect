@@ -1,15 +1,19 @@
 // Where clients are kept. Every call is scoped to one agent's uid, so agents never see each other's clients.
 import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import type { Firestore } from 'firebase-admin/firestore';
 import { randomBytes } from 'node:crypto';
+import type { LearnedQuestion } from '../shared/questions.ts';
 import type { AgentSettings, ClientBody, ClientRecord, FormDef, FormRecord, Intake } from '../shared/types.ts';
+import type { QuestionMemory } from './questions.ts';
 
 /** The parts of a client that are saved on their own, apart from the intake answers. */
 export type ClientPatch = Partial<Pick<ClientRecord, 'medical' | 'applications' | 'notes' | 'tasks' | 'activity'>>;
 
 export const DEFAULT_SETTINGS: AgentSettings = { appointed: [], notify: { forms: true, tasks: true, stale: true, placed: true } };
 
-export interface ClientStore {
+export interface ClientStore extends QuestionMemory {
   list(uid: string): Promise<ClientRecord[]>;
   get(uid: string, id: string): Promise<ClientRecord | null>;
   create(uid: string, body: ClientBody, intake?: Intake): Promise<ClientRecord>;
@@ -33,7 +37,7 @@ export interface ClientStore {
 /** 128 random bits: a client link cannot be guessed. */
 const newToken = () => randomBytes(16).toString('base64url');
 
-/** Used in local mode only: everything is lost when the server stops. */
+/** Used in local mode only: clients are lost when the server stops. Learned questions hold nothing about clients, so they are kept on disk. */
 export class MemoryStore implements ClientStore {
   private byAgent = new Map<string, Map<string, ClientRecord>>();
   private clients(uid: string) {
@@ -110,6 +114,26 @@ export class MemoryStore implements ClientStore {
       for (const form of forms.values()) if (form.token === token) return { uid, form };
     }
     return null;
+  }
+
+  private file = process.env.VITEST ? null : path.join(process.cwd(), '.cache', 'questions.json');
+  private questions = this.loadQuestions();
+  private loadQuestions(): Map<string, LearnedQuestion> {
+    try {
+      if (this.file) return new Map((JSON.parse(readFileSync(this.file, 'utf8')) as LearnedQuestion[]).map((q) => [q.key, q]));
+    } catch {
+      // nothing learned yet
+    }
+    return new Map();
+  }
+  async getQuestions(keys: string[]) {
+    return new Map(keys.flatMap((key) => (this.questions.has(key) ? [[key, this.questions.get(key)!] as const] : [])));
+  }
+  async putQuestions(questions: LearnedQuestion[]) {
+    for (const q of questions) this.questions.set(q.key, q);
+    if (!this.file) return;
+    mkdirSync(path.dirname(this.file), { recursive: true });
+    writeFileSync(this.file, JSON.stringify([...this.questions.values()], null, 1));
   }
 }
 
@@ -214,5 +238,17 @@ export class FirestoreStore implements ClientStore {
     const { uid, formId } = link.data() as { uid: string; formId: string };
     const form = await this.getForm(uid, formId);
     return form ? { uid, form } : null;
+  }
+
+  // questions/{key}: what carriers' questions mean, shared by every agent. Never holds a client's answer.
+  async getQuestions(keys: string[]) {
+    if (keys.length === 0) return new Map<string, LearnedQuestion>();
+    const docs = await this.db.getAll(...keys.map((key) => this.db.collection('questions').doc(key)));
+    return new Map(docs.filter((doc) => doc.exists).map((doc) => [doc.id, doc.data() as LearnedQuestion]));
+  }
+  async putQuestions(questions: LearnedQuestion[]) {
+    const batch = this.db.batch();
+    for (const q of questions) batch.set(this.db.collection('questions').doc(q.key), q);
+    await batch.commit();
   }
 }

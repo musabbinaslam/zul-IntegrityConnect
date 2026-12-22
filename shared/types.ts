@@ -255,10 +255,11 @@ export interface AppConfig {
 export interface Handoff {
   firstName: string;
   lastName: string;
-  dob: string; // YYYY-MM-DD
+  dob: string; // YYYY-MM-DD, or '' when the quote was made by age
+  age?: number; // only when dob is ''
   state: string; // two-letter code
   sex: 'M' | 'F';
-  tobacco: boolean;
+  tobacco: boolean; // in the last 12 months
   heightIn: number;
   weightLb: number;
   coverage: number; // dollars

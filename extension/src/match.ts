@@ -50,7 +50,8 @@ const RULES: [Key, RegExp, RegExp?][] = [
   ['heightInches', /\bheight\b.*\b(in|inch|inches)\b|\b(inches|inch)\b/],
   ['heightTotal', /\bheight\b/],
   ['weight', /\b(weight|lbs|pounds)\b/],
-  ['coverage', /\b(face amount|face value|coverage amount|benefit amount|death benefit|amount of insurance|amount of coverage|face)\b/, /\b(existing|replac\w*|other|current|in force)\b/],
+  ['coverage', /\b(face amount|face value|coverage amount|benefit amount|death benefit|amount of insurance|amount of coverage|insurance amount|(desired|requested) (coverage|insurance|amount|benefit)|(coverage|insurance) (desired|requested|applied for)|how much (coverage|insurance)|face)\b/,
+    /\b(existing|replac\w*|other|current|currently|in force|pending|type|rider|accidental|child\w*)\b/],
   ['product', /^(select (a |your )?)?(product|plan)( name)?( product| plan)?$/],
   ['state', /\bstate\b/, /\b(birth|born|licen\w*|issued|drivers?|united)\b/],
   ['fullName', /\b(full name|insured name|applicant name|name of (proposed )?insured)\b|^(proposed )?(insured|applicant)? ?name$/, /\b(middle|maiden|plan|product)\b/],
@@ -88,14 +89,34 @@ const STATE_NAMES: Record<string, string> = {
   VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming',
 };
 
+/** True when what we know (tobacco in the last 12 months) really answers the question as worded. */
+export function tobaccoFits(c: Handoff, periods: number[], text: string): boolean {
+  const ever = /\b(ever|never)\b/.test(norm(text));
+  const months = ever ? Infinity : periods.length ? Math.max(...periods) : 12;
+  // "Yes in the last year" is also yes for a longer period; "no in the last year" is also no for a shorter one.
+  return c.tobacco ? months >= 12 : months <= 12;
+}
+
 export function ageOn(dob: string, today = new Date()): number {
   const [y, m, d] = dob.split('-').map(Number);
   const hadBirthday = today.getMonth() + 1 > m || (today.getMonth() + 1 === m && today.getDate() >= d);
   return today.getFullYear() - y - (hadBirthday ? 0 : 1);
 }
 
+/** Quick quotes have no height or weight, and quotes by age have no date of birth. */
+export function has(key: Key, c: Handoff): boolean {
+  if (key.startsWith('dob')) return c.dob !== '';
+  if (key.startsWith('height')) return c.heightIn > 0;
+  if (key === 'weight') return c.weightLb > 0;
+  if (key === 'coverage') return c.coverage > 0;
+  return true;
+}
+
+const ageOf = (c: Handoff, today: Date) => (c.dob ? ageOn(c.dob, today) : (c.age ?? 0));
+
 /** What to type into a text box, or null to leave it alone. */
 export function textValue(key: Key, c: Handoff, info: FieldInfo, today = new Date()): string | null {
+  if (!has(key, c)) return null;
   const [y, m, d] = c.dob.split('-');
   const feet = Math.floor(c.heightIn / 12);
   const inches = c.heightIn % 12;
@@ -107,7 +128,7 @@ export function textValue(key: Key, c: Handoff, info: FieldInfo, today = new Dat
     case 'dobMonth': return m;
     case 'dobDay': return d;
     case 'dobYear': return y;
-    case 'age': return String(ageOn(c.dob, today));
+    case 'age': return String(ageOf(c, today));
     case 'sex': return c.sex === 'M' ? 'Male' : 'Female';
     case 'state': return c.state;
     case 'heightFeet': return String(feet);
@@ -123,10 +144,11 @@ export function textValue(key: Key, c: Handoff, info: FieldInfo, today = new Dat
 
 /** The ways a dropdown or radio option might spell the client's answer, most exact first. */
 export function candidates(key: Key, c: Handoff, today = new Date()): string[] {
+  if (!has(key, c)) return [];
   const [y, m, d] = c.dob.split('-');
   const feet = Math.floor(c.heightIn / 12);
   const inches = c.heightIn % 12;
-  const month = MONTHS[Number(m) - 1];
+  const month = MONTHS[Number(m) - 1] ?? '';
   const amount = c.coverage.toLocaleString('en-US');
   switch (key) {
     case 'sex': return c.sex === 'M' ? ['m', 'male', 'man'] : ['f', 'female', 'woman'];
@@ -138,7 +160,7 @@ export function candidates(key: Key, c: Handoff, today = new Date()): string[] {
     case 'dobMonth': return [m, String(Number(m)), month, month.slice(0, 3)];
     case 'dobDay': return [d, String(Number(d))];
     case 'dobYear': return [y];
-    case 'age': return [String(ageOn(c.dob, today))];
+    case 'age': return [String(ageOf(c, today))];
     case 'heightFeet': return [String(feet), `${feet}'`, `${feet} ft`, `${feet} feet`];
     case 'heightInches': return [String(inches), `${inches}"`, `${inches} in`, `${inches} inches`];
     case 'heightTotal': return [`${feet}'${inches}"`, `${feet}' ${inches}"`, `${feet} ft ${inches} in`, `${feet}'${inches}`, `${feet}-${inches}`];

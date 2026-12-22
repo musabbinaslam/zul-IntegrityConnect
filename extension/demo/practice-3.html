@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Practice form 3: different wording, different layout (practice, not a real carrier)</title>
+    <style>
+      body { font: 15px/1.5 system-ui, sans-serif; max-width: 760px; margin: 32px auto; padding: 0 16px; color: #1b1b1b; }
+      .note { background: #fff4d6; padding: 10px 14px; border-radius: 6px; }
+      h2 { margin: 28px 0 8px; font-size: 18px; border-bottom: 1px solid #c9c9c9; }
+      .q { margin: 12px 0; } .q > div:first-child, .q > label:first-child { display: block; margin-bottom: 4px; }
+      input:not([type="radio"]):not([type="checkbox"]), select { min-height: 34px; padding: 0 8px; font: inherit; }
+      table { border-collapse: collapse; } td, th { padding: 6px 10px 6px 0; text-align: left; vertical-align: top; }
+      .drop { min-width: 220px; min-height: 34px; text-align: left; background: #fff; border: 1px solid #888; border-radius: 4px; font: inherit; padding: 0 10px; }
+      [role="listbox"] { list-style: none; margin: 0; padding: 4px; border: 1px solid #888; width: 220px; } [role="option"] { padding: 4px 8px; cursor: pointer; }
+      button { font: inherit; }
+    </style>
+  </head>
+  <body>
+    <h1>Practice form 3: different wording, different layout</h1>
+    <p class="note">Made up. Asks many of the same things as forms 1 and 2 in other words, with list boxes made from buttons and a question that only appears later. Use made-up clients only. <a href="practice.html">All practice forms</a></p>
+    <form onsubmit="return false">
+      <h2>Applicant</h2>
+      <table><tr><td>Given name</td><td><input name="ctl00$x1" /></td><td>Surname</td><td><input name="ctl00$x2" /></td></tr>
+        <tr><td>Birth date (MM/DD/YYYY)</td><td><input name="ctl00$x3" /></td><td>Weight (lbs)</td><td><input name="ctl00$x4" /></td></tr></table>
+      <div class="q"><div id="sexlbl">Sex</div><button type="button" class="drop" id="sexbtn" aria-haspopup="listbox" aria-labelledby="sexlbl">Select</button>
+        <ul role="listbox" id="sexlist" hidden><li role="option">Male</li><li role="option">Female</li></ul></div>
+      <div class="q"><div id="stlbl">Resident state</div><button type="button" class="drop" id="stbtn" aria-haspopup="listbox" aria-labelledby="stlbl">Select</button>
+        <ul role="listbox" id="stlist" hidden><li role="option">Florida</li><li role="option">Tennessee</li><li role="option">Texas</li></ul></div>
+      <h2>Plan</h2>
+      <div class="q"><label for="z1">How much protection would you like?</label><input id="z1" name="z1" /></div>
+      <div id="later" hidden>
+      <div class="q"><label for="z2">Coverage requested</label><input id="z2" name="z2" /></div>
+      </div>
+      <h2>Medical questions</h2>
+      <div class="q"><div>Within the last 24 months, have you been diagnosed with or received treatment for a stroke or TIA?</div>
+        <label><input type="radio" name="m1" value="1" /> Yes</label> <label><input type="radio" name="m1" value="0" /> No</label></div>
+      <div class="q"><div>Within the last 24 months, have you been diagnosed with or received treatment for cancer (except basal cell skin cancer)?</div>
+        <label><input type="radio" name="m2" value="1" /> Yes</label> <label><input type="radio" name="m2" value="0" /> No</label></div>
+      <div class="q"><div>Have you been diagnosed with or treated for cancer in the past 5 years?</div>
+        <label><input type="radio" name="m3" value="1" /> Yes</label> <label><input type="radio" name="m3" value="0" /> No</label></div>
+      <div class="q"><label><input type="checkbox" name="agree" /> I authorize the release of my medical records</label></div>
+      <h2>Bank draft</h2>
+      <div class="q"><label for="k1">Routing number</label><input id="k1" name="k1" /></div>
+      <div class="q"><label for="k2">Account number</label><input id="k2" name="k2" /></div>
+      <button type="submit">Submit application</button>
+    </form>
+    <script>
+      for (const id of ['sex', 'st']) {
+        const button = document.getElementById(id + 'btn'), list = document.getElementById(id + 'list');
+        button.onclick = () => { list.hidden = !list.hidden; };
+        list.onclick = (e) => {
+          if (e.target.getAttribute('role') !== 'option') return;
+          button.textContent = e.target.textContent;
+          list.hidden = true;
+          if (id === 'st') document.getElementById('later').hidden = false;
+        };
+      }
+    </script>
+  </body>
+</html>

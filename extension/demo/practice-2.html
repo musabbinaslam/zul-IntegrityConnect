@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Practice form 2: health questions (practice, not a real carrier)</title>
+    <style>
+      body { font: 15px/1.5 system-ui, sans-serif; max-width: 760px; margin: 32px auto; padding: 0 16px; color: #1b1b1b; }
+      .note { background: #fff4d6; padding: 10px 14px; border-radius: 6px; }
+      h2 { margin: 28px 0 8px; font-size: 18px; border-bottom: 1px solid #c9c9c9; }
+      .q { margin: 12px 0; } .q > div:first-child, .q > label:first-child { display: block; margin-bottom: 4px; }
+      input:not([type="radio"]):not([type="checkbox"]), select { min-height: 34px; padding: 0 8px; font: inherit; }
+      table { border-collapse: collapse; } td, th { padding: 6px 10px 6px 0; text-align: left; vertical-align: top; }
+      .drop { min-width: 220px; min-height: 34px; text-align: left; background: #fff; border: 1px solid #888; border-radius: 4px; font: inherit; padding: 0 10px; }
+      [role="listbox"] { list-style: none; margin: 0; padding: 4px; border: 1px solid #888; width: 220px; } [role="option"] { padding: 4px 8px; cursor: pointer; }
+      button { font: inherit; }
+    </style>
+  </head>
+  <body>
+    <h1>Practice form 2: health questions</h1>
+    <p class="note">Made up. Several questions share one lead-in line, and the time periods differ on purpose. Use made-up clients only. <a href="practice.html">All practice forms</a></p>
+    <form onsubmit="return false">
+      <h2>About you</h2>
+      <div class="q"><label for="nm">Name of proposed insured</label><input id="nm" name="nm" /></div>
+      <div class="q"><label for="ben_amt">How much protection would you like?</label><input id="ben_amt" name="ben_amt" /></div>
+      <div class="q"><div>Have you used tobacco or nicotine in the last 12 months?</div>
+        <label><input type="radio" name="t12" value="1" /> Yes</label> <label><input type="radio" name="t12" value="0" /> No</label></div>
+      <div class="q"><div>Have you used any tobacco product in the past 5 years?</div>
+        <label><input type="radio" name="t60" value="1" /> Yes</label> <label><input type="radio" name="t60" value="0" /> No</label></div>
+      <h2>Health history</h2>
+      <p>In the past 2 years, have you been diagnosed with or treated for:</p>
+      <div class="q"><div>a. Cancer, other than basal cell skin cancer?</div>
+        <label><input type="radio" name="h1" value="1" /> Yes</label> <label><input type="radio" name="h1" value="0" /> No</label></div>
+      <div class="q"><div>b. Stroke or transient ischemic attack (TIA)?</div>
+        <label><input type="radio" name="h2" value="1" /> Yes</label> <label><input type="radio" name="h2" value="0" /> No</label></div>
+      <h2>More health history</h2>
+      <p>Have you ever been diagnosed with or treated for:</p>
+      <div class="q"><div>a. Stroke or transient ischemic attack (TIA)?</div>
+        <label><input type="radio" name="h3" value="1" /> Yes</label> <label><input type="radio" name="h3" value="0" /> No</label></div>
+      <div class="q"><div>b. Diabetes requiring insulin before age 50?</div>
+        <label><input type="radio" name="h4" value="1" /> Yes</label> <label><input type="radio" name="h4" value="0" /> No</label></div>
+      <h2>Beneficiary</h2>
+      <div class="q"><label for="b1">Beneficiary name</label><input id="b1" name="b1" /></div>
+      <div class="q"><label for="b2">Relationship to insured</label><input id="b2" name="b2" /></div>
+      <button type="submit">Submit application</button>
+    </form>
+  </body>
+</html>

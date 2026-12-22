@@ -11,6 +11,8 @@ import { parseClientBody } from './clients.ts';
 import { DirectoryError, searchDrugs, searchPharmacies, searchProviders } from './directory.ts';
 import { parseMedical } from './medical.ts';
 import { defaultForm, parseFormBody, parseSubmission } from './forms.ts';
+import { aiReady, readQuestions } from './ai.ts';
+import { learnQuestion, matchQuestions, parseLearnBody, parseMatchBody } from './questions.ts';
 import { allow } from './ratelimit.ts';
 import { CsgError, conditionsForMedication, fetchCarriers, fetchProduct, fetchQuestions, fetchRates, hasKey, searchConditions, searchMedications, usage } from './csg.ts';
 import { buildRatesRequest, normalizeRates, validateInput } from './quote.ts';
@@ -480,6 +482,30 @@ app.put(
   }),
 );
 
+// The extension asks what a carrier page's questions mean. It sends wording and choices only, never a client's details.
+app.post(
+  '/api/questions/match',
+  route(async (req, res) => {
+    const body = parseMatchBody(req.body);
+    if (typeof body === 'string') res.status(400).json({ error: body });
+    else if (!allow(`questions:${req.uid}`, 40, MINUTE)) res.status(429).json({ error: 'Too many pages at once. Wait a minute and try again.' });
+    else res.json(await matchQuestions(body.host, body.questions, store, aiReady() ? readQuestions : null));
+  }),
+);
+
+app.post(
+  '/api/questions/learn',
+  route(async (req, res) => {
+    const body = parseLearnBody(req.body);
+    if (typeof body === 'string') res.status(400).json({ error: body });
+    else if (!allow(`learn:${req.uid}`, 60, MINUTE)) res.status(429).json({ error: 'Too many changes at once. Wait a minute and try again.' });
+    else {
+      const { status } = await learnQuestion(req.uid!, body.host, body.question, body.topic, store);
+      res.json({ status });
+    }
+  }),
+);
+
 app.post(
   '/api/quotes',
   route(async (req, res) => {
@@ -536,5 +562,6 @@ const host = localMode ? '127.0.0.1' : '0.0.0.0';
 app.listen(port, host, () => {
   const data = hasKey() ? 'live CSG data' : 'sample data, no CSG_API_KEY';
   const signIn = localMode ? 'LOCAL MODE: no sign-in, clients are not saved' : 'Firebase sign-in';
-  console.log(`Server on http://localhost:${port} (${data}; ${signIn})`);
+  const ai = aiReady() ? 'AI matching on' : 'AI matching off, no ANTHROPIC_API_KEY';
+  console.log(`Server on http://localhost:${port} (${data}; ${signIn}; ${ai})`);
 });

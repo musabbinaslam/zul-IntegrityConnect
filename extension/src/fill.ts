@@ -2,32 +2,19 @@
 // It only fills empty fields, never submits anything, and reports what it did.
 import type { Handoff } from '../../shared/types.ts';
 import { mapFor, type CarrierMap } from './carriers.ts';
-import { KEY_LABEL, matchKey, pickOption, textValue, type FieldInfo, type Key } from './match.ts';
+import { periodsIn } from '../../shared/questions.ts';
+import { CUSTOM, OPTION, PLACEHOLDER, describe, nearbyText, visible, type Control } from './dom.ts';
+import { KEY_LABEL, has, matchKey, pickOption, textValue, tobaccoFits, type FieldInfo, type Key } from './match.ts';
+import { registry, scanPage } from './scan.ts';
 
 export interface FillReport {
   filled: string[];
   /** Fields we recognised but left alone, with the reason. */
   skipped: string[];
-}
-
-type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-
-const visible = (el: HTMLElement) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
-
-function nearbyText(el: HTMLElement): string {
-  const prev = el.previousElementSibling ?? el.parentElement?.previousElementSibling;
-  const text = prev?.textContent?.trim() ?? '';
-  return text.length <= 60 ? text : '';
-}
-
-function describe(el: Control, groupLabel = ''): string {
-  const labels = [...(el.labels ?? [])].map((l) => l.textContent ?? '');
-  const labelledBy = (el.getAttribute('aria-labelledby') ?? '')
-    .split(/\s+/)
-    .map((id) => (id ? document.getElementById(id)?.textContent ?? '' : ''));
-  const legend = el.closest('fieldset')?.querySelector('legend')?.textContent ?? '';
-  const named = [...labels, ...labelledBy, el.getAttribute('aria-label') ?? ''].join(' ').trim();
-  return [legend, groupLabel, named || nearbyText(el), el.name, el.id, el.getAttribute('placeholder') ?? ''].join(' ');
+  /** Which question each filled field was, so the agent can say "wrong". */
+  ids: { id: string; key: Key }[];
+  /** Questions we recognised but did not fill, by id, with the reason. */
+  left: Record<string, string>;
 }
 
 /** Sets a value the way typing would, so React and similar frameworks notice. */
@@ -55,11 +42,6 @@ function press(el: HTMLElement) {
   el.click();
 }
 
-// Dropdowns built from buttons and lists instead of a real <select>.
-const CUSTOM = '[role="combobox"], [aria-haspopup="listbox"], button[aria-haspopup="true"], button[aria-haspopup="menu"]';
-const OPTION = '[role="option"], [role="menuitem"], [role="menuitemradio"], [role="listbox"] li';
-const PLACEHOLDER = /^(select|choose|please select|pick|none|--+)?( an?| one| your)?( option)?[\s.:…-]*$/i;
-
 async function fillCustom(el: HTMLElement, key: Key, client: Handoff): Promise<'filled' | string> {
   const before = new Set(document.querySelectorAll(OPTION));
   press(el);
@@ -82,10 +64,49 @@ async function fillCustom(el: HTMLElement, key: Key, client: Handoff): Promise<'
   return 'filled';
 }
 
-export async function fillPage(client: Handoff, carrierMap: CarrierMap | null = mapFor(location.hostname)): Promise<FillReport> {
-  const report: FillReport = { filled: [], skipped: [] };
+/** Marks a question that must not be filled. */
+export const LEAVE = 'leave';
+
+/** The words beside a radio button. */
+const optionText = (r: HTMLInputElement) =>
+  [...(r.labels ?? [])].map((l) => l.textContent ?? '').join(' ').trim() || r.getAttribute('aria-label') || (r.nextSibling?.textContent ?? '').trim();
+
+/** Why this client's details cannot answer the question, or null when they can. */
+function cannot(key: Key, client: Handoff, asked: string): string | null {
+  if (!has(key, client)) return key.startsWith('dob') ? 'this quote was made by age, so there is no date of birth' : 'not on this quote';
+  if (key === 'tobacco' && !tobaccoFits(client, periodsIn(asked), asked)) return 'it asks about a different period than the last 12 months';
+  return null;
+}
+
+/** Picks Yes or No for a question the agent has just answered in the popup. */
+export function answerYesNo(id: string, answer: 'Yes' | 'No'): boolean {
+  const els = registry.items.get(id) ?? [];
+  const fits = (text: string, value: string) => [text, value].some((t) => new RegExp(answer === 'Yes' ? '^\\s*(yes|y|true)\\s*$' : '^\\s*(no|n|false)\\s*$', 'i').test(t));
+  const first = els[0];
+  if (first instanceof HTMLSelectElement) {
+    const option = [...first.options].find((o) => fits(o.text, ''));
+    if (!option) return false;
+    setValue(first, option.value);
+    mark(first);
+    return true;
+  }
+  const radio = (els as HTMLInputElement[]).find((r) => r.type === 'radio' && fits(optionText(r), ''));
+  if (!radio) return false;
+  radio.click();
+  mark((radio.labels?.[0] as HTMLElement | undefined) ?? radio);
+  return radio.checked;
+}
+
+/**
+ * `meanings` says what each scanned question asks for. LEAVE means leave it alone; a question it does not list
+ * falls back to our own rules. (Not null: Chrome drops null values on the way into the page.)
+ */
+export async function fillPage(client: Handoff, meanings: Record<string, Key | typeof LEAVE> = {}, carrierMap: CarrierMap | null = mapFor(location.hostname)): Promise<FillReport> {
+  const report: FillReport = { filled: [], skipped: [], ids: [], left: {} };
   const done = new Set<string>();
-  const note = (key: Key, filled: boolean, why = '') => {
+  const note = (key: Key, filled: boolean, why = '', el?: Element) => {
+    const id = el && registry.ids.get(el);
+    if (id && !filled) report.left[id] = why;
     const label = KEY_LABEL[key];
     if (filled) {
       if (!done.has(label)) report.filled.push(label);
@@ -95,15 +116,36 @@ export async function fillPage(client: Handoff, carrierMap: CarrierMap | null = 
 
   const mapped = new Map<Element, Key>();
   const skip = new Set<Element>();
-  for (const [selector, key] of Object.entries(carrierMap?.fields ?? {})) {
-    document.querySelectorAll(selector).forEach((el) => mapped.set(el, key));
-  }
-  for (const selector of carrierMap?.skip ?? []) document.querySelectorAll(selector).forEach((el) => skip.add(el));
+  const filledId = (el: Element, key: Key) => {
+    const id = registry.ids.get(el);
+    if (id) report.ids.push({ id, key });
+  };
 
   // Some fields only unlock after others are filled (a product list that waits for the state), so look again.
   const tried = new Set<Element>();
+  const questions = new Map<Element, string>();
+  // When the popup does the lookups, a field that unlocks halfway through waits for the next round.
+  const lookedUp = Object.keys(meanings).length > 0;
+  const waits = (el: Element) => lookedUp && !mapped.has(el);
+  // Decides every unanswered question on the page before any of it is filled.
+  const decide = () => {
+    for (const q of scanPage(client)) {
+      // A question that turned up while filling waits for its own lookup when the popup is doing the lookups.
+      const key = q.blocked || q.manual ? LEAVE : (meanings[q.id] ?? (lookedUp ? null : q.rule) ?? LEAVE);
+      for (const el of registry.items.get(q.id) ?? []) {
+        questions.set(el, ` ${q.section} ${q.label}`);
+        if (key === LEAVE) skip.add(el);
+        else mapped.set(el, key);
+      }
+    }
+    for (const [selector, key] of Object.entries(carrierMap?.fields ?? {})) {
+      document.querySelectorAll(selector).forEach((el) => { mapped.set(el, key); skip.delete(el); });
+    }
+    for (const selector of carrierMap?.skip ?? []) document.querySelectorAll(selector).forEach((el) => skip.add(el));
+  };
   for (let pass = 0; pass < 4; pass++) {
     let changed = false;
+    decide();
     const controls = [...document.querySelectorAll<Control>('input, select, textarea')].filter(
       (el) => !skip.has(el) && !el.disabled && !(el as HTMLInputElement).readOnly && visible(el),
     );
@@ -114,28 +156,31 @@ export async function fillPage(client: Handoff, carrierMap: CarrierMap | null = 
       const type = el instanceof HTMLSelectElement ? 'select' : el instanceof HTMLTextAreaElement ? 'text' : el.type;
       const info: FieldInfo = { text: describe(el), autocomplete: el.getAttribute('autocomplete') ?? '', type };
       const key = mapped.get(el) ?? matchKey(info);
-      if (!key || tried.has(el)) continue;
+      if (!key || tried.has(el) || waits(el)) continue;
       if (el.matches(CUSTOM)) continue; // handled below as a custom dropdown
       tried.add(el);
+      const missing = cannot(key, client, info.text + (questions.get(el) ?? ''));
+      if (missing) { note(key, false, missing, el); continue; }
       if (el instanceof HTMLSelectElement) {
-        if (el.selectedIndex > 0 && el.value) { note(key, false, 'already has a value'); continue; }
+        if (el.selectedIndex > 0 && el.value) { note(key, false, 'already has a value', el); continue; }
         const index = pickOption(key, client, [...el.options].map((o) => ({ value: o.value, text: o.text })));
-        if (index === -1) { note(key, false, 'no matching choice in the list'); continue; }
+        if (index === -1) { note(key, false, 'no matching choice in the list', el); continue; }
         setValue(el, el.options[index].value);
       } else {
-        if (el.value.trim()) { note(key, false, 'already has a value'); continue; }
+        if (el.value.trim()) { note(key, false, 'already has a value', el); continue; }
         const value = textValue(key, client, info);
-        if (value === null) { note(key, false, 'not sure what format it wants'); continue; }
+        if (value === null) { note(key, false, 'not sure what format it wants', el); continue; }
         setValue(el, value);
       }
       mark(el);
       note(key, true);
+      filledId(el, key);
       changed = true;
     }
 
     // Dropdowns that are not real <select> elements.
     for (const el of document.querySelectorAll<HTMLElement>(CUSTOM)) {
-      if (tried.has(el) || skip.has(el) || el instanceof HTMLSelectElement || !visible(el)) continue;
+      if (tried.has(el) || waits(el) || skip.has(el) || el instanceof HTMLSelectElement || !visible(el)) continue;
       if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') continue;
       const shown = el instanceof HTMLInputElement ? el.value : (el.textContent ?? '').trim();
       const labelledBy = (el.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => (id ? document.getElementById(id)?.textContent ?? '' : ''));
@@ -146,10 +191,12 @@ export async function fillPage(client: Handoff, carrierMap: CarrierMap | null = 
       if (!key) continue;
       tried.add(el);
       // Text that is neither a prompt nor the field's own name is a choice someone already made.
-      if (shown && !PLACEHOLDER.test(shown) && byText !== key) { note(key, false, 'already has a value'); continue; }
+      if (shown && !PLACEHOLDER.test(shown) && byText !== key) { note(key, false, 'already has a value', el); continue; }
+      const missing = cannot(key, client, `${named} ${nearbyText(el)}`);
+      if (missing) { note(key, false, missing, el); continue; }
       const outcome = await fillCustom(el, key, client);
-      if (outcome === 'filled') { mark(el); note(key, true); changed = true; }
-      else note(key, false, outcome);
+      if (outcome === 'filled') { mark(el); note(key, true); filledId(el, key); changed = true; }
+      else note(key, false, outcome, el);
     }
 
     // Radio groups: one decision per group.
@@ -169,17 +216,21 @@ export async function fillPage(client: Handoff, carrierMap: CarrierMap | null = 
         '';
       const legend = first.closest('fieldset')?.querySelector('legend')?.textContent ?? '';
       const info: FieldInfo = { text: `${legend} ${groupLabel} ${first.name}`, type: 'radio' };
+      const asked = info.text + (questions.get(first) ?? '');
       const key = radios.map((r) => mapped.get(r)).find(Boolean) ?? matchKey(info);
       if (!key || tried.has(first)) continue;
       tried.add(first);
-      if (radios.some((r) => r.checked)) { note(key, false, 'already answered'); continue; }
-      const options = radios.map((r) => ({ value: r.value, text: [...(r.labels ?? [])].map((l) => l.textContent ?? '').join(' ') || r.getAttribute('aria-label') || '' }));
+      if (radios.some((r) => r.checked)) { note(key, false, 'already answered', first); continue; }
+      const missing = cannot(key, client, asked);
+      if (missing) { note(key, false, missing, first); continue; }
+      const options = radios.map((r) => ({ value: r.value, text: optionText(r) }));
       const index = pickOption(key, client, options);
-      if (index === -1) { note(key, false, 'no matching choice'); continue; }
+      if (index === -1) { note(key, false, 'no matching choice', first); continue; }
       radios[index].click();
       changed = true;
       mark((radios[index].labels?.[0] as HTMLElement | undefined) ?? radios[index]);
       note(key, true);
+      filledId(first, key);
     }
 
     if (!changed) break;
@@ -191,5 +242,5 @@ export async function fillPage(client: Handoff, carrierMap: CarrierMap | null = 
   return report;
 }
 
-// The popup injects this file and then calls the function by name.
-(globalThis as unknown as { __quoteAutofill: typeof fillPage }).__quoteAutofill = fillPage;
+// The popup injects this file and then calls these by name.
+Object.assign(globalThis, { __quoteAutofill: fillPage, __quoteScan: scanPage, __quoteAnswer: answerYesNo });

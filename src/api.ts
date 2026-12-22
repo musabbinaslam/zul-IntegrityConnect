@@ -19,6 +19,7 @@ import type {
   QuoteInput,
   QuoteResult,
 } from '../shared/types.ts';
+import type { MatchResult } from '../shared/questions.ts';
 
 let getToken: () => Promise<string | null> = async () => null;
 /** The auth layer registers how to get the signed-in agent's token. */
@@ -132,3 +133,9 @@ export const setTaskDone = (id: string, taskId: string, done: boolean) =>
   request<ClientRecord>(`${client(id)}/tasks/${encodeURIComponent(taskId)}`, { method: 'PUT', body: JSON.stringify({ done }) });
 export const removeTask = (id: string, taskId: string) =>
   request<ClientRecord>(`${client(id)}/tasks/${encodeURIComponent(taskId)}`, { method: 'DELETE' });
+
+// Used by the autofill extension through src/plugin.ts. The server checks the body.
+export const matchQuestions = (body: unknown) =>
+  request<MatchResult>('/api/questions/match', { method: 'POST', body: JSON.stringify(body) });
+export const learnQuestion = (body: unknown) =>
+  request<{ status: 'confirmed' | 'suggested' }>('/api/questions/learn', { method: 'POST', body: JSON.stringify(body) });
