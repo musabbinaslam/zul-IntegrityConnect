@@ -19,7 +19,7 @@ export function App() {
 
   return (
     <div className="shell">
-      <aside className="sidebar">
+      <header className="sidebar">
         <span className="brand">{BRAND}</span>
         <nav aria-label="Main">
           <NavLink className="nav-link" to="/" end>Dashboard</NavLink>
@@ -31,7 +31,7 @@ export function App() {
           <span title={user.email}>{user.email}</span>
           {!local && <button type="button" className="link on-dark" onClick={signOut}>Sign out</button>}
         </div>
-      </aside>
+      </header>
       <main className="content">
         {local && (
           <p className="notice flush" role="status">

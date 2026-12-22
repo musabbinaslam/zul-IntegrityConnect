@@ -112,9 +112,13 @@ export function Plans({ draft, result, onEdit, notice, onApply }: {
                 : 'No plan matches these filters. Turn a filter back on.'}
             </p>
           )}
-          {shown.map((plan, i) => (
-            <PlanCard key={plan.id} plan={plan} price={plan.prices[pay]!} payLabel={payLabel} coverage={coverage} lowest={i === 0} onApply={() => apply(plan)} />
-          ))}
+          {shown.length > 0 && (
+            <div className="sheet">
+              {shown.map((plan, i) => (
+                <PlanCard key={plan.id} plan={plan} rank={i + 1} price={plan.prices[pay]!} payLabel={payLabel} coverage={coverage} lowest={i === 0} onApply={() => apply(plan)} />
+              ))}
+            </div>
+          )}
 
           {result.declined.length > 0 && (
             <section className="card declined">
@@ -172,7 +176,8 @@ export function Plans({ draft, result, onEdit, notice, onApply }: {
   );
 }
 
-function PlanCard({ plan, price, payLabel, coverage, lowest, onApply }: {
+function PlanCard({ plan, rank, price, payLabel, coverage, lowest, onApply }: {
+  rank: number;
   onApply: () => void;
   plan: Plan;
   price: number;
@@ -183,8 +188,9 @@ function PlanCard({ plan, price, payLabel, coverage, lowest, onApply }: {
   const [logoFailed, setLogoFailed] = useState(false);
   const initials = plan.carrier.split(/[\s-]+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   return (
-    <article className="card plan">
+    <article className={lowest ? 'plan best' : 'plan'}>
       <div className="plan-who">
+        <span className="rank" aria-hidden="true">{rank}</span>
         {plan.logoUrl && !logoFailed ? (
           <img className="logo" src={plan.logoUrl} alt="" onError={() => setLogoFailed(true)} />
         ) : (
@@ -208,7 +214,7 @@ function PlanCard({ plan, price, payLabel, coverage, lowest, onApply }: {
         <span className="price">{money(price)}</span>
         <span className="muted small">{payLabel}, {coverage}</span>
       </div>
-      <button type="button" className="btn primary" onClick={onApply}>
+      <button type="button" className={lowest ? 'btn primary' : 'btn'} onClick={onApply}>
         Apply<span className="sr-only"> with {plan.carrier}{plan.portalUrl ? ", opens the carrier's agent site in a new tab" : ''}</span>
       </button>
     </article>
