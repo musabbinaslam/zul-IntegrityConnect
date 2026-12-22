@@ -11,7 +11,7 @@
       input:not([type="radio"]):not([type="checkbox"]), select { min-height: 34px; padding: 0 8px; font: inherit; }
       table { border-collapse: collapse; } td, th { padding: 6px 10px 6px 0; text-align: left; vertical-align: top; }
       .drop { min-width: 220px; min-height: 34px; text-align: left; background: #fff; border: 1px solid #888; border-radius: 4px; font: inherit; padding: 0 10px; }
-      [role="listbox"] { list-style: none; margin: 0; padding: 4px; border: 1px solid #888; width: 220px; } [role="option"] { padding: 4px 8px; cursor: pointer; }
+      [role="listbox"] { list-style: none; margin: 0; padding: 4px; border: 1px solid #888; width: 220px; max-height: 260px; overflow-y: auto; } [role="option"] { padding: 4px 8px; cursor: pointer; }
       button { font: inherit; }
     </style>
   </head>
@@ -25,7 +25,7 @@
       <div class="q"><div id="sexlbl">Sex</div><button type="button" class="drop" id="sexbtn" aria-haspopup="listbox" aria-labelledby="sexlbl">Select</button>
         <ul role="listbox" id="sexlist" hidden><li role="option">Male</li><li role="option">Female</li></ul></div>
       <div class="q"><div id="stlbl">Resident state</div><button type="button" class="drop" id="stbtn" aria-haspopup="listbox" aria-labelledby="stlbl">Select</button>
-        <ul role="listbox" id="stlist" hidden><li role="option">Florida</li><li role="option">Tennessee</li><li role="option">Texas</li></ul></div>
+        <ul role="listbox" id="stlist" hidden><li role="option">Alabama</li><li role="option">Alaska</li><li role="option">Arizona</li><li role="option">Arkansas</li><li role="option">California</li><li role="option">Colorado</li><li role="option">Connecticut</li><li role="option">Delaware</li><li role="option">District of Columbia</li><li role="option">Florida</li><li role="option">Georgia</li><li role="option">Hawaii</li><li role="option">Idaho</li><li role="option">Illinois</li><li role="option">Indiana</li><li role="option">Iowa</li><li role="option">Kansas</li><li role="option">Kentucky</li><li role="option">Louisiana</li><li role="option">Maine</li><li role="option">Maryland</li><li role="option">Massachusetts</li><li role="option">Michigan</li><li role="option">Minnesota</li><li role="option">Mississippi</li><li role="option">Missouri</li><li role="option">Montana</li><li role="option">Nebraska</li><li role="option">Nevada</li><li role="option">New Hampshire</li><li role="option">New Jersey</li><li role="option">New Mexico</li><li role="option">New York</li><li role="option">North Carolina</li><li role="option">North Dakota</li><li role="option">Ohio</li><li role="option">Oklahoma</li><li role="option">Oregon</li><li role="option">Pennsylvania</li><li role="option">Rhode Island</li><li role="option">South Carolina</li><li role="option">South Dakota</li><li role="option">Tennessee</li><li role="option">Texas</li><li role="option">Utah</li><li role="option">Vermont</li><li role="option">Virginia</li><li role="option">Washington</li><li role="option">West Virginia</li><li role="option">Wisconsin</li><li role="option">Wyoming</li></ul></div>
       <h2>Plan</h2>
       <div class="q"><label for="z1">How much protection would you like?</label><input id="z1" name="z1" /></div>
       <div id="later" hidden>
