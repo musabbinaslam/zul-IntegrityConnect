@@ -91,7 +91,8 @@ async function match(found: Omit<Row, 'm'>[]): Promise<Row[]> {
         done.push(...part.map((r) => ({ ...r, m: byRulesOnly(r.q) })));
         continue;
       }
-      ai = reply.data.ai;
+      // A later look at the page may need no AI; what went wrong earlier is still worth saying.
+      if (reply.data.ai !== 'on') ai = reply.data.ai;
       const byId = new Map(reply.data.matches.map((m) => [m.id, m]));
       for (const r of part) {
         const m = byId.get(r.q.id) ?? byRulesOnly(r.q);
@@ -134,6 +135,7 @@ async function fill() {
   rows = [];
   report = { filled: [], skipped: [], ids: [], left: {} };
   counts = { memory: 0, rule: 0, ai: 0, fresh: 0 };
+  ai = 'on';
   platform = 'ok';
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -157,13 +159,14 @@ async function fill() {
   }
 }
 
-async function teach(row: Row, topic: Topic): Promise<string | null> {
+/** Says what happened when it was not simply remembered. */
+async function teach(row: Row, topic: Topic): Promise<{ problem?: string; note?: string }> {
   const { id, label, section, kind, options, rule } = row.q;
   const reply = await send<{ data?: { status: string }; error?: string }>({
     type: 'ask', call: 'learn', body: { host: row.host, question: { id, label, section, kind, options, rule }, topic },
   });
-  if (!reply?.data) return reply?.error === 'no platform tab' || !reply?.error ? 'Filled here, but not remembered: open the platform in another tab.' : reply.error;
-  return null;
+  if (!reply?.data) return { problem: reply?.error === 'no platform tab' || !reply?.error ? 'Filled here, but not remembered: open the platform in another tab.' : reply.error };
+  return reply.data.status === 'review' ? { note: 'Used on this page. An admin had settled this one, so your change was sent to them to check.' } : {};
 }
 
 const short = (text: string, max = 180) => (text.length > max ? `${text.slice(0, max)}…` : text);
@@ -187,12 +190,12 @@ function checkRow(row: Row, guess: Topic | null): HTMLElement {
   save.addEventListener('click', async () => {
     save.disabled = pick.disabled = true;
     const topic = pick.value as Topic;
-    const problem = await teach(row, topic);
+    const { problem, note } = await teach(row, topic);
     row.m = { ...row.m, topic, status: 'confirmed' };
     const before = report.ids.length;
     if (isKey(topic)) await apply();
     const done = !isKey(topic) ? 'Remembered. You fill this one.' : report.ids.length > before ? 'Filled and remembered.' : 'Remembered. Fill this one by hand: the field is not empty or the choices do not fit.';
-    box.append(el('p', { className: problem ? 'error' : 'ok', textContent: problem ?? done }));
+    box.append(el('p', { className: problem ? 'error' : 'ok', textContent: problem ?? note ?? done }));
   });
   box.append(el('div', { className: 'line' }, pick, save));
   return box;

@@ -434,3 +434,6 @@ table.funnel tr:hover { background: none; }
 .rows li:has(.task) { flex-wrap: nowrap; align-items: center; }
 .side-col .rows li { flex-wrap: nowrap; align-items: baseline; }
 .check input { flex: none; }
+.ok { color: var(--accent-dark); }
+.ok:empty { display: none; }
+.app-fields.one .field { flex: 0 1 380px; }

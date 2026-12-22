@@ -76,6 +76,12 @@ export interface LearnedQuestion {
   source: 'ai' | 'agent';
   health: HealthMeaning | null;
   confirmedBy: string | null;
+  /** Settled by an admin: agents can object to it but not change it. */
+  byAdmin?: boolean;
+  /** What someone else says it means, when two people disagree. */
+  disputed?: Topic | null;
+  /** A hint kept for the same wording under other headings, not a question of its own. */
+  anyHeading?: boolean;
   updatedAt: string;
 }
 

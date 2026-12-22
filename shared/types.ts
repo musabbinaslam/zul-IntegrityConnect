@@ -251,6 +251,35 @@ export interface AppConfig {
   authEmulator: string | null;
 }
 
+/** Whether the signed-in person is one of us. unverified: their email is on the admin list but not proven to be theirs yet. */
+export interface Me {
+  admin: boolean;
+  unverified: boolean;
+}
+
+export interface AiDay {
+  day: string;
+  calls: number;
+  questions: number;
+  tokensIn: number;
+  tokensOut: number;
+  failed: number;
+}
+export interface AiControls {
+  paused: boolean;
+  /** Null uses the server's own limit. */
+  dailyCalls: number | null;
+}
+export interface AiStatus {
+  provider: 'claude' | 'gemini' | null;
+  models: string[];
+  controls: AiControls;
+  defaultLimit: number;
+  today: AiDay;
+  days: AiDay[];
+  csg: { live: boolean; used: number; limit: number | null };
+}
+
 /** What the platform hands to the autofill extension when the agent clicks Apply. */
 export interface Handoff {
   firstName: string;

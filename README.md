@@ -137,6 +137,13 @@ The AI has one job, and code holds it to that:
 - An answer it is unsure of is not shown as a guess. The agent is asked instead.
 - Nothing it says is filled until an agent confirms it.
 
+### Admin
+
+**Admin** in the top bar is for your own team. List their emails in `ADMIN_EMAILS` in `.env` and restart; nobody can be made an admin from inside the app. Each of them must prove the email is theirs once, by using "Forgot password" and the link it sends. In local mode Admin is always open, because only this computer can reach it.
+
+- **Learned questions**: what each carrier question was taken to mean. Disagreements between agents come first, then what the AI suggested. **Settle for all agents** fixes the meaning; an agent who disagrees later is listed for review and changes nothing. **Forget** makes it count as new. For a health question you can also stop its reading from being matched to other questions.
+- **AI use and limits**: calls, tokens and failures by day, CSG requests used, a daily limit, and a switch to pause the AI. Counts are kept in `aiUsage` and `config/ai` in Firestore, or `.cache/ai.json` in local mode.
+
 ### Practice forms
 
 With `npm run dev` running, open `http://localhost:5173/extension/demo/practice.html`. They are made up and send nothing anywhere. No real carrier application has been checked yet. Before using this on one, check that the carrier's terms allow automated filling.
@@ -174,6 +181,7 @@ npm run typecheck
 | `extension/src/scan.ts`, `fill.ts` | Reads the questions on a carrier page, and fills it |
 | `shared/questions.ts` | What is never filled, and when two health questions are the same |
 | `server/questions.ts`, `server/ai.ts` | Learned questions, and the AI for new ones |
+| `src/pages/Admin.tsx`, `server/aiLedger.ts` | The admin pages, and how much the AI is used |
 | `src/plugin.ts` | Passes the extension's lookups to the server |
 | `extension/src/carriers.ts` | Exact per-carrier field mappings (empty for now) |
 | `scripts/csg_trial_test.py` | Standalone script from the CSG trial |

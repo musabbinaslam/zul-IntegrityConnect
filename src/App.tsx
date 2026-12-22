@@ -1,5 +1,9 @@
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import type { Me } from '../shared/types.ts';
+import { getMe } from './api.ts';
 import { useAuth } from './auth.tsx';
+import { Admin } from './pages/Admin.tsx';
 import { Carriers } from './pages/Carriers.tsx';
 import { ClientProfile } from './pages/ClientProfile.tsx';
 import { Clients } from './pages/Clients.tsx';
@@ -26,6 +30,8 @@ export function App() {
 
 function Shell({ email, local, signOut }: { email: string; local: boolean; signOut: () => void }) {
   usePlugin();
+  const [me, setMe] = useState<Me | null>(null);
+  useEffect(() => { getMe().then(setMe).catch(() => setMe({ admin: false, unverified: false })); }, []);
   // Counted again on every page change, so the bell follows what the agent just did.
   const { unread } = useNotices(useLocation().pathname);
 
@@ -43,6 +49,7 @@ function Shell({ email, local, signOut }: { email: string; local: boolean; signO
           <NavLink className="nav-link" to="/learning">Learning</NavLink>
           <NavLink className="nav-link" to="/forms">Forms</NavLink>
           <NavLink className="nav-link" to="/carriers">My carriers</NavLink>
+          {me?.admin && <NavLink className="nav-link" to="/admin">Admin</NavLink>}
         </nav>
         <div className="account">
           <Link className="top-btn solid" to="/quote">New quote</Link>
@@ -64,6 +71,11 @@ function Shell({ email, local, signOut }: { email: string; local: boolean; signO
             Local mode: there is no sign-in and clients are lost when the server restarts. Set up Firebase to turn both on.
           </p>
         )}
+        {me?.unverified && (
+          <p className="notice flush" role="status">
+            To open Admin, first prove this email is yours: sign out, choose "Forgot password" and use the link sent to you.
+          </p>
+        )}
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/clients" element={<Clients />} />
@@ -81,6 +93,8 @@ function Shell({ email, local, signOut }: { email: string; local: boolean; signO
           <Route path="/notifications" element={<Notifications />} />
           <Route path="/forms" element={<Forms />} />
           <Route path="/forms/:id" element={<FormEditor />} />
+          {me?.admin && <Route path="/admin" element={<Admin />} />}
+          {!me && <Route path="/admin" element={<p className="muted" role="status">Loading…</p>} />}
           <Route path="*" element={<div className="page"><h1>Page not found</h1><NavLink to="/">Go to the dashboard</NavLink></div>} />
         </Routes>
       </main>

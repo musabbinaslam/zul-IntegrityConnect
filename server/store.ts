@@ -131,6 +131,16 @@ export class MemoryStore implements ClientStore {
   }
   async putQuestions(questions: LearnedQuestion[]) {
     for (const q of questions) this.questions.set(q.key, q);
+    this.saveQuestions();
+  }
+  async removeQuestions(keys: string[]) {
+    for (const key of keys) this.questions.delete(key);
+    this.saveQuestions();
+  }
+  async listQuestions(limit: number) {
+    return [...this.questions.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, limit);
+  }
+  private saveQuestions() {
     if (!this.file) return;
     mkdirSync(path.dirname(this.file), { recursive: true });
     writeFileSync(this.file, JSON.stringify([...this.questions.values()], null, 1));
@@ -250,5 +260,14 @@ export class FirestoreStore implements ClientStore {
     const batch = this.db.batch();
     for (const q of questions) batch.set(this.db.collection('questions').doc(q.key), q);
     await batch.commit();
+  }
+  async removeQuestions(keys: string[]) {
+    const batch = this.db.batch();
+    for (const key of keys) batch.delete(this.db.collection('questions').doc(key));
+    await batch.commit();
+  }
+  async listQuestions(limit: number) {
+    const snap = await this.db.collection('questions').orderBy('updatedAt', 'desc').limit(limit).get();
+    return snap.docs.map((doc) => doc.data() as LearnedQuestion);
   }
 }

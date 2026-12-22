@@ -11,6 +11,9 @@ import { topicFromForms } from './formWordings.ts';
 export interface QuestionMemory {
   getQuestions(keys: string[]): Promise<Map<string, LearnedQuestion>>;
   putQuestions(questions: LearnedQuestion[]): Promise<void>;
+  removeQuestions(keys: string[]): Promise<void>;
+  /** The most recently changed first. */
+  listQuestions(limit: number): Promise<LearnedQuestion[]>;
 }
 
 const text = (v: unknown, max: number) => (typeof v === 'string' && v.length <= max ? redact(v.replace(/\s+/g, ' ').trim(), []) : null);
@@ -53,7 +56,7 @@ export function questionKey(q: PageQuestion, host: string | null): string {
 }
 
 /** A simple question confirmed under one heading is worth suggesting under another, but never filled without asking. */
-const wordingKey = (q: PageQuestion) => questionKey({ ...q, section: '', options: [], kind: 'text' }, 'any heading');
+const wordingKey = (q: Pick<PageQuestion, 'label'>) => questionKey({ id: '', label: q.label, section: '', options: [], kind: 'text', rule: null }, 'any heading');
 
 /** Details of people other than the insured are easy to name, so the AI is not needed for them. */
 function otherPerson(q: PageQuestion): Topic | null {
@@ -66,8 +69,16 @@ function otherPerson(q: PageQuestion): Topic | null {
 
 const whole = (q: PageQuestion) => `${q.section} ${q.label}`;
 
-function withWording(l: LearnedQuestion, q: PageQuestion): LearnedQuestion[] {
-  return l.topic === 'health' || l.topic === 'other' || isHealth(q.label) ? [l] : [l, { ...l, key: wordingKey(q), section: '', status: 'suggested', confirmedBy: null }];
+function withWording(l: LearnedQuestion): LearnedQuestion[] {
+  return l.topic === 'health' || l.topic === 'other' || isHealth(l.label) ? [l]
+    : [l, { ...l, key: wordingKey(l), section: '', status: 'suggested', confirmedBy: null, byAdmin: false, disputed: null, anyHeading: true }];
+}
+
+/** Saves what a person decided, and takes back the hint for other headings if it no longer holds. */
+async function decide(l: LearnedQuestion, memory: QuestionMemory) {
+  const saved = withWording(l);
+  await memory.putQuestions(saved);
+  if (saved.length === 1) await memory.removeQuestions([wordingKey(l)]);
 }
 
 type Ask = (questions: PageQuestion[]) => Promise<(Reading | null)[]>;
@@ -124,7 +135,7 @@ export async function matchQuestions(host: string, questions: PageQuestion[], me
           status: 'suggested', source: 'ai', health: topic === 'health' ? r.health : null, confirmedBy: null, updatedAt: new Date().toISOString(),
         }];
       });
-      if (learned.length > 0) await memory.putQuestions(learned.flatMap((l) => withWording(l, distinct.find((q) => keyOf(q) === l.key)!)));
+      if (learned.length > 0) await memory.putQuestions(learned.flatMap(withWording));
       const byKey = new Map(learned.map((l) => [l.key, l]));
       for (const q of unknown) {
         const l = byKey.get(keyOf(q));
@@ -147,16 +158,46 @@ export async function matchQuestions(host: string, questions: PageQuestion[], me
 }
 
 /** Saves what an agent says a question means. Two agents who disagree put it back to "ask first" for everyone. */
-export async function learnQuestion(uid: string, host: string, q: PageQuestion, topic: Topic, memory: QuestionMemory): Promise<LearnedQuestion> {
+export async function learnQuestion(uid: string, host: string, q: PageQuestion, topic: Topic, memory: QuestionMemory): Promise<{ status: 'confirmed' | 'suggested' | 'review' }> {
   const scope = isHealth(q.label) ? host : null;
   const key = questionKey(q, scope);
   const before = (await memory.getQuestions([key])).get(key);
+  if (before?.byAdmin) {
+    // An admin has settled it. An agent who disagrees is heard, but it stays as it is until an admin looks.
+    if (before.topic === topic) return { status: 'confirmed' };
+    await memory.putQuestions([{ ...before, disputed: topic, updatedAt: new Date().toISOString() }]);
+    return { status: 'review' };
+  }
   const disputed = before?.status === 'confirmed' && before.topic !== topic && before.confirmedBy !== uid;
   const learned: LearnedQuestion = {
     key, host: scope, label: q.label, section: q.section, topic,
     status: disputed ? 'suggested' : 'confirmed', source: 'agent',
-    health: before?.topic === topic ? before.health : null, confirmedBy: disputed ? null : uid, updatedAt: new Date().toISOString(),
+    health: before?.topic === topic ? before.health : null, confirmedBy: disputed ? null : uid, disputed: disputed ? before.topic : null, updatedAt: new Date().toISOString(),
   };
-  await memory.putQuestions(withWording(learned, q));
-  return learned;
+  await decide(learned, memory);
+  return { status: learned.status };
+}
+
+/** An admin says what a question means. Null when it is no longer in the memory. */
+export async function settleQuestion(key: string, raw: unknown, memory: QuestionMemory): Promise<LearnedQuestion | string | null> {
+  const { topic, matchHealth } = (raw ?? {}) as Record<string, unknown>;
+  const before = (await memory.getQuestions([key])).get(key);
+  if (!before) return null;
+  if (!isTopic(topic)) return 'Choose what the question asks for.';
+  if (isHealth(before.label) && isKey(topic)) return 'A health question cannot be matched to a client detail.';
+  const settled: LearnedQuestion = {
+    ...before, topic, status: 'confirmed', source: 'agent', confirmedBy: 'admin', byAdmin: true, disputed: null,
+    // Without the reading, only the very same words count as the same health question.
+    health: topic === 'health' && matchHealth !== false ? before.health : null, updatedAt: new Date().toISOString(),
+  };
+  await decide(settled, memory);
+  return settled;
+}
+
+/** Takes a question out of the memory, so it counts as new the next time an agent meets it. */
+export async function forgetQuestion(key: string, memory: QuestionMemory): Promise<boolean> {
+  const before = (await memory.getQuestions([key])).get(key);
+  if (!before) return false;
+  await memory.removeQuestions([key, wordingKey(before)]);
+  return true;
 }

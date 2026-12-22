@@ -74,6 +74,21 @@ describe('Gemini', () => {
     }
   });
 
+  it('stops when paused or at the limit an admin set, and counts what was used', async () => {
+    const { readQuestions, keepLedger, AiLimitError } = await load(env);
+    const { MemoryLedger, today } = await import('./aiLedger.ts');
+    const ledger = new MemoryLedger();
+    keepLedger(ledger);
+    calls.mockImplementation(async () => gemini([entry(1, 'coverage')]));
+    await ledger.setControls({ paused: true, dailyCalls: null });
+    await expect(readQuestions([q('Amount')])).rejects.toBeInstanceOf(AiLimitError);
+    await ledger.setControls({ paused: false, dailyCalls: 1 });
+    await readQuestions([q('Amount')]);
+    await expect(readQuestions([q('Amount')])).rejects.toBeInstanceOf(AiLimitError);
+    expect(calls).toHaveBeenCalledTimes(1);
+    expect(await ledger.day(today())).toMatchObject({ calls: 1, questions: 1, tokensIn: 10, tokensOut: 5, failed: 0 });
+  });
+
   it('reports the free limit as a limit, and other failures as failures, without the key', async () => {
     const { readQuestions, AiLimitError } = await load(env);
     calls.mockResolvedValueOnce(new Response('', { status: 429 }));

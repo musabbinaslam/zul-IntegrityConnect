@@ -1,5 +1,8 @@
 import type {
   AgentSettings,
+  AiControls,
+  AiStatus,
+  Me,
   PlanDetails,
   Task,
   AppConfig,
@@ -19,7 +22,7 @@ import type {
   QuoteInput,
   QuoteResult,
 } from '../shared/types.ts';
-import type { MatchResult } from '../shared/questions.ts';
+import type { LearnedQuestion, MatchResult, Topic } from '../shared/questions.ts';
 
 let getToken: () => Promise<string | null> = async () => null;
 /** The auth layer registers how to get the signed-in agent's token. */
@@ -138,4 +141,15 @@ export const removeTask = (id: string, taskId: string) =>
 export const matchQuestions = (body: unknown) =>
   request<MatchResult>('/api/questions/match', { method: 'POST', body: JSON.stringify(body) });
 export const learnQuestion = (body: unknown) =>
-  request<{ status: 'confirmed' | 'suggested' }>('/api/questions/learn', { method: 'POST', body: JSON.stringify(body) });
+  request<{ status: 'confirmed' | 'suggested' | 'review' }>('/api/questions/learn', { method: 'POST', body: JSON.stringify(body) });
+
+export const getMe = () => request<Me>('/api/me');
+
+// Admin only. The server refuses these for everyone else.
+export const listLearned = () => request<{ questions: LearnedQuestion[]; capped: boolean }>('/api/admin/questions');
+export const settleLearned = (key: string, topic: Topic, matchHealth: boolean) =>
+  request<LearnedQuestion>(`/api/admin/questions/${encodeURIComponent(key)}`, { method: 'PUT', body: JSON.stringify({ topic, matchHealth }) });
+export const forgetLearned = (key: string) => request<void>(`/api/admin/questions/${encodeURIComponent(key)}`, { method: 'DELETE' });
+export const getAiStatus = () => request<AiStatus>('/api/admin/ai');
+export const setAiControls = (controls: AiControls) =>
+  request<AiStatus>('/api/admin/ai', { method: 'PUT', body: JSON.stringify(controls) });

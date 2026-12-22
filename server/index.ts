@@ -3,16 +3,17 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zipcodes from 'zipcodes';
-import type { AgentSettings, ClientRecord, LastQuote, QuoteInput } from '../shared/types.ts';
+import type { AgentSettings, AiStatus, ClientRecord, LastQuote, QuoteInput } from '../shared/types.ts';
 import { addNote, addTask, logged, setTaskDone, taskLabel } from './journal.ts';
-import { appConfig, localMode, requireUser, store } from './auth.ts';
+import { appConfig, ledger, localMode, requireAdmin, requireUser, store } from './auth.ts';
 import { addApplication, changeApplication, parseApplicationChange, parseApplicationInput } from './applications.ts';
 import { parseClientBody } from './clients.ts';
 import { DirectoryError, searchDrugs, searchPharmacies, searchProviders } from './directory.ts';
 import { parseMedical } from './medical.ts';
 import { defaultForm, parseFormBody, parseSubmission } from './forms.ts';
-import { aiReady, provider, readQuestions } from './ai.ts';
-import { learnQuestion, matchQuestions, parseLearnBody, parseMatchBody } from './questions.ts';
+import { DAILY_CALLS, aiReady, keepLedger, models, provider, readQuestions } from './ai.ts';
+import { parseControls, today } from './aiLedger.ts';
+import { forgetQuestion, learnQuestion, matchQuestions, settleQuestion, parseLearnBody, parseMatchBody } from './questions.ts';
 import { allow } from './ratelimit.ts';
 import { CsgError, conditionsForMedication, fetchCarriers, fetchProduct, fetchQuestions, fetchRates, hasKey, searchConditions, searchMedications, usage } from './csg.ts';
 import { buildRatesRequest, normalizeRates, validateInput } from './quote.ts';
@@ -98,6 +99,67 @@ app.post(
 
 // Everything below needs a signed-in agent.
 app.use('/api', requireUser);
+
+app.get('/api/me', (req, res) => {
+  res.json(req.me);
+});
+
+// ---- Our own team only: what the AI has learned, and how much it is used. ----
+app.use('/api/admin', requireAdmin);
+keepLedger(ledger);
+
+const ADMIN_LIST = 3000;
+app.get(
+  '/api/admin/questions',
+  route(async (_req, res) => {
+    const list = await store.listQuestions(ADMIN_LIST);
+    res.json({ questions: list.filter((q) => !q.anyHeading), capped: list.length === ADMIN_LIST });
+  }),
+);
+
+app.put(
+  '/api/admin/questions/:key',
+  route(async (req, res) => {
+    const settled = await settleQuestion(req.params.key, req.body, store);
+    if (settled === null) res.status(404).json({ error: 'This question is no longer in the memory.' });
+    else if (typeof settled === 'string') res.status(400).json({ error: settled });
+    else res.json(settled);
+  }),
+);
+
+app.delete(
+  '/api/admin/questions/:key',
+  route(async (req, res) => {
+    if (await forgetQuestion(req.params.key, store)) res.status(204).end();
+    else res.status(404).json({ error: 'This question is no longer in the memory.' });
+  }),
+);
+
+async function aiStatus(): Promise<AiStatus> {
+  const [controls, now, days] = await Promise.all([ledger.controls(), ledger.day(today()), ledger.days(14)]);
+  const { used, limit } = usage();
+  return { provider, models, controls, defaultLimit: DAILY_CALLS, today: now, days, csg: { live: hasKey(), used, limit: limit || null } };
+}
+
+app.get(
+  '/api/admin/ai',
+  route(async (_req, res) => {
+    res.json(await aiStatus());
+  }),
+);
+
+app.put(
+  '/api/admin/ai',
+  route(async (req, res) => {
+    const controls = parseControls(req.body);
+    if (typeof controls === 'string') {
+      res.status(400).json({ error: controls });
+      return;
+    }
+    await ledger.setControls(controls);
+    res.json(await aiStatus());
+  }),
+);
 
 app.get(
   '/api/forms',
@@ -489,7 +551,7 @@ app.post(
     const body = parseMatchBody(req.body);
     if (typeof body === 'string') res.status(400).json({ error: body });
     else if (!allow(`questions:${req.uid}`, 40, MINUTE)) res.status(429).json({ error: 'Too many pages at once. Wait a minute and try again.' });
-    else res.json(await matchQuestions(body.host, body.questions, store, aiReady() ? readQuestions : null));
+    else res.json(await matchQuestions(body.host, body.questions, store, aiReady() && !(await ledger.controls()).paused ? readQuestions : null));
   }),
 );
 

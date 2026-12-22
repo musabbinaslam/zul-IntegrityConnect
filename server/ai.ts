@@ -7,6 +7,7 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
 import { TOPICS, isKey, periodsIn, plain, topicLabel, type HealthMeaning, type PageQuestion, type Topic } from '../shared/questions.ts';
+import { MemoryLedger, today, type AiLedger } from './aiLedger.ts';
 import { GeminiError, askGemini } from './gemini.ts';
 
 const env = process.env;
@@ -21,8 +22,9 @@ export const provider: 'claude' | 'gemini' | null =
 const MODELS = provider === 'gemini' ? ['gemini-3.5-flash-lite', 'gemini-3.8-flash'] : ['claude-haiku-5-5', 'claude-opus-5-6'];
 const FIRST = env.AI_MODEL_FIRST || MODELS[0];
 const STRONG = env.AI_MODEL_STRONG || MODELS[1];
-/** Stops a runaway bill. Counted since the server started and reset every 24 hours. */
-const DAILY_CALLS = Number(env.AI_DAILY_CALLS) || 200;
+export const models = provider ? [FIRST, STRONG] : [];
+/** Stops a runaway bill. Counted per day (UTC); an admin can set another limit. */
+export const DAILY_CALLS = Number(env.AI_DAILY_CALLS) || 200;
 
 export const aiReady = () => provider !== null;
 
@@ -124,25 +126,28 @@ export function checkReply(questions: PageQuestion[], reply: Reply | null): (Rea
 }
 
 let client: Anthropic | null = null;
-let calls = 0;
-let since = Date.now();
+let ledger: AiLedger = new MemoryLedger();
+export const keepLedger = (l: AiLedger) => { ledger = l; };
 
-function spend() {
-  if (Date.now() - since > 24 * 60 * 60 * 1000) {
-    calls = 0;
-    since = Date.now();
-  }
-  if (calls >= DAILY_CALLS) throw new AiLimitError(`The daily limit of ${DAILY_CALLS} AI calls has been reached.`);
-  calls += 1;
+async function spend() {
+  const { paused, dailyCalls } = await ledger.controls();
+  if (paused) throw new AiLimitError('An admin has paused the AI.');
+  const limit = dailyCalls ?? DAILY_CALLS;
+  if ((await ledger.day(today())).calls >= limit) throw new AiLimitError(`The daily limit of ${limit} AI calls has been reached.`);
+  await ledger.add(today(), { calls: 1 });
 }
 
-const log = (step: string, count: number, usage: { input_tokens: number; output_tokens: number }) =>
-  console.log(`AI (${step}): ${count} question${count === 1 ? '' : 's'}, ${usage.input_tokens} tokens in, ${usage.output_tokens} out. ${calls} of ${DAILY_CALLS} calls today.`);
+/** The size of each call, never its content. */
+async function log(step: string, count: number, usage: { input_tokens: number; output_tokens: number }) {
+  // A question passed on to the stronger model is still one question.
+  await ledger.add(today(), { questions: step === 'first model' ? count : 0, tokensIn: usage.input_tokens, tokensOut: usage.output_tokens });
+  console.log(`AI (${step}): ${count} question${count === 1 ? '' : 's'}, ${usage.input_tokens} tokens in, ${usage.output_tokens} out. ${(await ledger.day(today())).calls} calls today.`);
+}
 
 /** Null when the model gave nothing usable; the caller then tries the stronger one or gives up. */
 async function first(questions: PageQuestion[]): Promise<Reply | null> {
   if (provider === 'gemini') return gemini(FIRST, 'first model', questions);
-  spend();
+  await spend();
   const res = await client!.messages.parse({
     model: FIRST,
     max_tokens: 16000,
@@ -150,13 +155,13 @@ async function first(questions: PageQuestion[]): Promise<Reply | null> {
     messages: [{ role: 'user', content: ask(questions) }],
     output_config: { effort: 'low', format: zodOutputFormat(Reply) },
   });
-  log('first model', questions.length, res.usage);
+  await log('first model', questions.length, res.usage);
   return res.stop_reason === 'end_turn' ? res.parsed_output : null;
 }
 
 async function strong(questions: PageQuestion[]): Promise<Reply | null> {
   if (provider === 'gemini') return gemini(STRONG, 'stronger model', questions);
-  spend();
+  await spend();
   const res = await client!.beta.messages.parse({
     model: STRONG,
     max_tokens: 16000,
@@ -167,16 +172,16 @@ async function strong(questions: PageQuestion[]): Promise<Reply | null> {
     messages: [{ role: 'user', content: ask(questions) }],
     output_config: { effort: 'medium', format: betaZodOutputFormat(Reply) },
   });
-  log('stronger model', questions.length, res.usage);
+  await log('stronger model', questions.length, res.usage);
   return res.stop_reason === 'end_turn' ? res.parsed_output : null;
 }
 
 async function gemini(model: string, step: string, questions: PageQuestion[]): Promise<Reply | null> {
-  spend();
+  await spend();
   const { data, usage } = await askGemini(model, SYSTEM, ask(questions), geminiFormat(questions.length)).catch((err) => {
     throw err instanceof GeminiError && err.status === 429 ? new AiLimitError('The free limit has been reached.') : err;
   });
-  log(step, questions.length, usage);
+  await log(step, questions.length, usage);
   return Reply.safeParse(data).data ?? null;
 }
 
@@ -186,15 +191,21 @@ const orNull = (err: unknown): null => {
   return null;
 };
 
+/** Counts a call that went wrong, for the admin page. Reaching a limit is not a fault. */
+async function noteFailure(err: unknown): Promise<never> {
+  if (!(err instanceof AiLimitError)) await ledger.add(today(), { failed: 1 });
+  throw err;
+}
+
 /** One reading per question, in order. Null where there is no answer we can use, so the agent is asked. */
 export async function readQuestions(questions: PageQuestion[]): Promise<(Reading | null)[]> {
   if (provider === 'claude') client ??= new Anthropic({ timeout: 30_000, maxRetries: 1 });
-  const readings = checkReply(questions, await first(questions).catch(orNull));
+  const readings = checkReply(questions, await first(questions).catch(noteFailure).catch(orNull));
   const unsure = readings.flatMap((r, i) => (r?.sure ? [] : [i]));
   if (unsure.length === 0) return readings;
   const asked = unsure.map((i) => questions[i]);
   // What the first model was sure of is still worth keeping if the stronger one cannot be reached.
-  const reply = await strong(asked).catch((err) => {
+  const reply = await strong(asked).catch(noteFailure).catch((err) => {
     const status = (err as { status?: number }).status;
     console.error('AI (stronger model) failed:', status ? `status ${status}` : (err as Error).name);
     return null;
