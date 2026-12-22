@@ -1,5 +1,5 @@
 // Checks a client sent by the browser before it is stored. Unknown fields are dropped.
-import type { ClientBody, ClientData, LastQuote, SavedCondition } from '../shared/types.ts';
+import type { AnswerValue, ClientBody, ClientData, LastQuote, SavedCondition } from '../shared/types.ts';
 
 const text = (value: unknown, max: number): string | null =>
   typeof value === 'string' && value.length <= max ? value : null;
@@ -19,9 +19,12 @@ export function parseConditions(value: unknown): SavedCondition[] | null {
     if (cleanName === null || !answers || typeof answers !== 'object' || Array.isArray(answers)) return null;
     const entries = Object.entries(answers as Record<string, unknown>);
     if (entries.length > 60) return null;
-    const cleanAnswers: Record<string, string> = {};
+    const cleanAnswers: Record<string, AnswerValue> = {};
     for (const [key, answer] of entries) {
-      const cleanAnswer = text(answer, 200);
+      // A "check any that apply" question is answered with a list.
+      const cleanAnswer = Array.isArray(answer)
+        ? answer.length <= 40 && answer.every((a) => text(a, 200) !== null) ? (answer as string[]) : null
+        : text(answer, 200);
       if (!/^\d{1,9}$/.test(key) || cleanAnswer === null) return null;
       cleanAnswers[key] = cleanAnswer;
     }
@@ -73,7 +76,27 @@ export function parseClientBody(body: unknown): ClientBody | string {
   const lastQuote = parseLastQuote((body as Record<string, unknown>).lastQuote);
   if (lastQuote === undefined) return 'The quote summary is not valid.';
 
-  const data = { ...strings, sex, tobacco, conditions } as ClientData;
+  // Newer answers. A client saved before these existed simply does not have them.
+  const more: Partial<ClientData> = {};
+  const optional = { termYears: 2, age: 3, zip: 5, premium: 8, coverageType: 20, rateClass: 20, billing: 30 } as const;
+  for (const [key, max] of Object.entries(optional) as [keyof typeof optional, number][]) {
+    if (d[key] === undefined) continue;
+    const value = text(d[key], max);
+    if (value === null) return `The ${key} value is not valid.`;
+    more[key] = value;
+  }
+  const choices = { product: ['fex', 'term', 'siul'], ageMode: ['dob', 'age'], placeMode: ['state', 'zip'], quoteBy: ['coverage', 'premium'] } as const;
+  for (const [key, allowed] of Object.entries(choices) as [keyof typeof choices, readonly string[]][]) {
+    if (d[key] === undefined) continue;
+    if (!allowed.includes(d[key] as string)) return `The ${key} value is not valid.`;
+    (more as Record<string, unknown>)[key] = d[key];
+  }
+  if (d.medications !== undefined) {
+    if (!Array.isArray(d.medications) || d.medications.length > 30 || d.medications.some((m) => !text(m, 200))) return 'The medications are not valid.';
+    more.medications = d.medications as string[];
+  }
+
+  const data = { ...strings, sex, tobacco, conditions, ...more } as ClientData;
   data.firstName = data.firstName.trim();
   data.lastName = data.lastName.trim();
   return { data, lastQuote };

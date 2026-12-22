@@ -1,8 +1,8 @@
 // Client for the CSG Actuarial APIs. The API key stays on the server.
-import type { Condition, Question } from '../shared/types.ts';
+import type { Condition, PlanDetails, Question } from '../shared/types.ts';
 import { createHash } from 'node:crypto';
 import { cacheGet, cacheSet, countRequest, requestsUsed } from './cache.ts';
-import type { CsgCarrier, CsgRatesResponse } from './quote.ts';
+import { normalizeProduct, type CsgCarrier, type CsgProduct, type CsgRatesResponse } from './quote.ts';
 
 const AUTH_URL = process.env.CSG_AUTH_URL ?? 'https://api.csgactuarial.com/v2/auth';
 const API_URL = process.env.CSG_API_URL ?? 'https://csgapis.io';
@@ -157,4 +157,40 @@ export async function fetchQuestions(categoryId: number): Promise<Question[]> {
   questionCache.set(categoryId, { value: questions, expires: Date.now() + DAY_MS });
   cacheSet(`questions:${categoryId}`, questions, MONTH_MS);
   return questions;
+}
+
+/** Medicine names CSG knows, for the quote form's search. */
+export async function searchMedications(term: string): Promise<string[]> {
+  const key = `meds:${term.trim().toLowerCase()}`;
+  const cached = cacheGet<string[]>(key);
+  if (cached) return cached;
+  const res = await call<{ name: string }[]>('GET', `/underwriting/medications?search_term=${encodeURIComponent(term.trim())}`);
+  const names = [...new Set((Array.isArray(res) ? res : []).map((m) => m.name).filter(Boolean))].slice(0, 12);
+  cacheSet(key, names, MONTH_MS);
+  return names;
+}
+
+/** The conditions carriers assume from a medicine, judged together with the ones already picked. */
+export async function conditionsForMedication(drug: string, others: string[]): Promise<Condition[]> {
+  const key = `medcond:${[drug, ...[...others].sort()].join('|').toLowerCase()}`;
+  const cached = cacheGet<Condition[]>(key);
+  if (cached) return cached;
+  const res = await call<{ category_list?: { id: number; name: string }[] }>('POST', '/underwriting/categories', {
+    search_term: drug,
+    type: 'MED',
+    selected_drugs: others,
+  });
+  const found = (res.category_list ?? []).slice(0, 8).map((c) => ({ id: c.id, name: c.name }));
+  cacheSet(key, found, MONTH_MS);
+  return found;
+}
+
+/** Rate class, limits and commission notes for one plan. One request per plan, then kept for a month. */
+export async function fetchProduct(productId: number): Promise<PlanDetails> {
+  const key = `product:${productId}`;
+  const cached = cacheGet<PlanDetails>(key);
+  if (cached) return cached;
+  const details = normalizeProduct(await call<CsgProduct>('GET', `/fex/products/${productId}`));
+  cacheSet(key, details, MONTH_MS);
+  return details;
 }

@@ -1,4 +1,7 @@
 import type {
+  AgentSettings,
+  PlanDetails,
+  Task,
   AppConfig,
   ClientBody,
   ApplicationChange,
@@ -101,3 +104,31 @@ export const changeApplication = (id: string, appId: string, change: Application
   request<ClientRecord>(`${apps(id)}/${encodeURIComponent(appId)}`, { method: 'PUT', body: JSON.stringify(change) });
 export const removeApplication = (id: string, appId: string) =>
   request<ClientRecord>(`${apps(id)}/${encodeURIComponent(appId)}`, { method: 'DELETE' });
+
+export const searchMedications = (term: string, signal?: AbortSignal) =>
+  request<string[]>(`/api/medications?q=${encodeURIComponent(term)}`, { signal });
+export const medicationConditions = (drug: string, others: string[]) =>
+  request<Condition[]>('/api/medications/conditions', { method: 'POST', body: JSON.stringify({ drug, others }) });
+export const getPlanDetails = (productId: number) => request<PlanDetails>(`/api/plans/${productId}`);
+export const zipLookup = (zip: string) => request<{ state: string; city: string }>(`/api/zip/${encodeURIComponent(zip)}`);
+export const getSettings = () => request<AgentSettings>('/api/settings');
+export const saveSettings = (settings: AgentSettings) =>
+  request<AgentSettings>('/api/settings', { method: 'PUT', body: JSON.stringify(settings) });
+export interface CarrierLink {
+  name: string;
+  amBest: string | null;
+  portalUrl: string | null;
+}
+export const listCarriers = () => request<CarrierLink[]>('/api/carriers');
+
+const client = (id: string) => `/api/clients/${encodeURIComponent(id)}`;
+export const addNote = (id: string, text: string) =>
+  request<ClientRecord>(`${client(id)}/notes`, { method: 'POST', body: JSON.stringify({ text }) });
+export const removeNote = (id: string, noteId: string) =>
+  request<ClientRecord>(`${client(id)}/notes/${encodeURIComponent(noteId)}`, { method: 'DELETE' });
+export const addTask = (id: string, task: Pick<Task, 'kind' | 'title' | 'due'>) =>
+  request<ClientRecord>(`${client(id)}/tasks`, { method: 'POST', body: JSON.stringify(task) });
+export const setTaskDone = (id: string, taskId: string, done: boolean) =>
+  request<ClientRecord>(`${client(id)}/tasks/${encodeURIComponent(taskId)}`, { method: 'PUT', body: JSON.stringify({ done }) });
+export const removeTask = (id: string, taskId: string) =>
+  request<ClientRecord>(`${client(id)}/tasks/${encodeURIComponent(taskId)}`, { method: 'DELETE' });

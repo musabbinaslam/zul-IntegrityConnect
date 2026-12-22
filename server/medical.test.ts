@@ -30,9 +30,9 @@ describe('medical profile in the store', () => {
     const store = new MemoryStore();
     const body = { data: { firstName: 'Robert', lastName: 'Miles', dob: '', state: '', sex: '' as const, tobacco: '' as const, coverage: '', feet: '', inches: '', weight: '', conditions: [] }, lastQuote: null };
     const client = await store.create('a', body);
-    expect((await store.setMedical('a', client.id, medical))?.medical).toEqual(medical);
+    expect((await store.patch('a', client.id, { medical }))?.medical).toEqual(medical);
     expect((await store.update('a', client.id, body))?.medical).toEqual(medical);
-    expect(await store.setMedical('b', client.id, medical)).toBeNull();
+    expect(await store.patch('b', client.id, { medical })).toBeNull();
   });
 });
 

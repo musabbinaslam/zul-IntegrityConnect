@@ -2,7 +2,12 @@
 import { randomUUID } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 import { randomBytes } from 'node:crypto';
-import type { ClientBody, ClientRecord, FormDef, FormRecord, Intake, Medical, Application } from '../shared/types.ts';
+import type { AgentSettings, ClientBody, ClientRecord, FormDef, FormRecord, Intake } from '../shared/types.ts';
+
+/** The parts of a client that are saved on their own, apart from the intake answers. */
+export type ClientPatch = Partial<Pick<ClientRecord, 'medical' | 'applications' | 'notes' | 'tasks' | 'activity'>>;
+
+export const DEFAULT_SETTINGS: AgentSettings = { appointed: [], notify: { forms: true, tasks: true, stale: true, placed: true } };
 
 export interface ClientStore {
   list(uid: string): Promise<ClientRecord[]>;
@@ -10,9 +15,11 @@ export interface ClientStore {
   create(uid: string, body: ClientBody, intake?: Intake): Promise<ClientRecord>;
   /** Returns null when the client does not exist for this agent. */
   update(uid: string, id: string, body: ClientBody): Promise<ClientRecord | null>;
-  setMedical(uid: string, id: string, medical: Medical): Promise<ClientRecord | null>;
-  setApplications(uid: string, id: string, applications: Application[]): Promise<ClientRecord | null>;
+  /** Saves some of a client's side lists without touching the rest. */
+  patch(uid: string, id: string, fields: ClientPatch): Promise<ClientRecord | null>;
   remove(uid: string, id: string): Promise<boolean>;
+  getSettings(uid: string): Promise<AgentSettings>;
+  setSettings(uid: string, settings: AgentSettings): Promise<AgentSettings>;
 
   listForms(uid: string): Promise<FormRecord[]>;
   getForm(uid: string, id: string): Promise<FormRecord | null>;
@@ -52,22 +59,23 @@ export class MemoryStore implements ClientStore {
     this.clients(uid).set(id, record);
     return record;
   }
-  async setMedical(uid: string, id: string, medical: Medical) {
+  async patch(uid: string, id: string, fields: ClientPatch) {
     const existing = this.clients(uid).get(id);
     if (!existing) return null;
-    const record: ClientRecord = { ...existing, medical };
-    this.clients(uid).set(id, record);
-    return record;
-  }
-  async setApplications(uid: string, id: string, applications: Application[]) {
-    const existing = this.clients(uid).get(id);
-    if (!existing) return null;
-    const record: ClientRecord = { ...existing, applications };
+    const record: ClientRecord = { ...existing, ...fields };
     this.clients(uid).set(id, record);
     return record;
   }
   async remove(uid: string, id: string) {
     return this.clients(uid).delete(id);
+  }
+  private settings = new Map<string, AgentSettings>();
+  async getSettings(uid: string) {
+    return this.settings.get(uid) ?? DEFAULT_SETTINGS;
+  }
+  async setSettings(uid: string, settings: AgentSettings) {
+    this.settings.set(uid, settings);
+    return settings;
   }
 
   private formsByAgent = new Map<string, Map<string, FormRecord>>();
@@ -133,19 +141,22 @@ export class FirestoreStore implements ClientStore {
     await ref.update({ ...fields });
     return { ...(doc.data() as Omit<ClientRecord, 'id'>), ...fields, id };
   }
-  async setMedical(uid: string, id: string, medical: Medical) {
+  async patch(uid: string, id: string, fields: ClientPatch) {
     const ref = this.clients(uid).doc(id);
     const doc = await ref.get();
     if (!doc.exists) return null;
-    await ref.update({ medical });
-    return { ...(doc.data() as Omit<ClientRecord, 'id'>), medical, id };
+    await ref.update({ ...fields });
+    return { ...(doc.data() as Omit<ClientRecord, 'id'>), ...fields, id };
   }
-  async setApplications(uid: string, id: string, applications: Application[]) {
-    const ref = this.clients(uid).doc(id);
-    const doc = await ref.get();
-    if (!doc.exists) return null;
-    await ref.update({ applications });
-    return { ...(doc.data() as Omit<ClientRecord, 'id'>), applications, id };
+  // Settings live on the agent's own document: agents/{uid}.
+  async getSettings(uid: string) {
+    const doc = await this.db.collection('agents').doc(uid).get();
+    const saved = (doc.data() as { settings?: Partial<AgentSettings> } | undefined)?.settings;
+    return { ...DEFAULT_SETTINGS, ...saved, notify: { ...DEFAULT_SETTINGS.notify, ...saved?.notify } };
+  }
+  async setSettings(uid: string, settings: AgentSettings) {
+    await this.db.collection('agents').doc(uid).set({ settings }, { merge: true });
+    return settings;
   }
   async remove(uid: string, id: string) {
     const ref = this.clients(uid).doc(id);

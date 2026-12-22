@@ -100,7 +100,7 @@ export function Quote() {
         carrier: plan.carrier,
         plan: plan.name,
         monthly: plan.prices.month ?? null,
-        coverage: Number(draft!.coverage) || 0,
+        coverage: plan.faceValue ?? (Number(draft!.coverage) || 0),
       });
       return "The application is now on the client's page, where you can update its status.";
     } catch {

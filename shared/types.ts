@@ -1,12 +1,35 @@
 // Shapes shared by the server and the browser.
 
-export type Benefit = 'Level' | 'Graded' | 'Return of premium' | 'Guaranteed' | 'Other';
+export type Benefit = 'Level' | 'Graded' | 'Return of premium' | 'Guaranteed' | 'Term' | 'Indexed universal life' | 'Other';
+
+/** What CSG's rates API prices: final expense, simplified issue term and simplified issue IUL. */
+export type Product = 'fex' | 'term' | 'siul';
+export const TERM_YEARS = [5, 10, 15, 20, 25, 30, 35, 40] as const;
+export const RATE_CLASSES = ['Super Preferred', 'Preferred', 'Standard', 'Sub-Standard'] as const;
+export type RateClass = (typeof RATE_CLASSES)[number];
+/** Final expense benefit types the agent can limit a quote to. */
+export const COVERAGE_TYPES: [string, string][] = [
+  ['LEVEL', 'Level'],
+  ['GRADED_MODIFIED', 'Graded or modified'],
+  ['GUARANTEED', 'Guaranteed issue'],
+  ['LIMITED', 'Limited pay'],
+];
+/** Ways of paying a carrier may or may not accept. */
+export const BILLING: [string, string][] = [
+  ['SOCIAL_SECURITY_DIRECT', 'Social Security direct'],
+  ['DIRECT_EXPRESS_CARD', 'Direct Express card'],
+  ['ONLINE_ONLY_BANK', 'Online-only bank'],
+  ['CREDIT_CARD', 'Credit card'],
+  ['DEBIT_CARD', 'Debit card'],
+];
+/** One answer, or several for a "check any that apply" question. */
+export type AnswerValue = string | string[];
 export type PayMode = 'month' | 'quarter' | 'semiannual' | 'annual';
 
 export interface Answer {
   questionId: number;
-  /** Raw value from the form: a date (YYYY-MM-DD) or an option value. */
-  value: string;
+  /** Raw value from the form: a date (YYYY-MM-DD), an option value, or several option values. */
+  value: AnswerValue;
 }
 
 export interface ConditionInput {
@@ -19,14 +42,31 @@ export interface ConditionInput {
 export interface QuoteInput {
   firstName: string;
   lastName: string;
-  dob: string; // YYYY-MM-DD
+  /** YYYY-MM-DD, or empty when only the age is known. */
+  dob: string;
+  /** Used when dob is empty. */
+  age?: number;
   state: string; // two-letter code
   sex: 'M' | 'F';
   tobacco: boolean;
-  coverage: number; // dollars
-  heightIn: number;
-  weightLb: number;
+  /** Dollars of coverage. Zero when quoting by premium. */
+  coverage: number;
+  /** Dollars a month the client wants to pay. When set, CSG works out the coverage. */
+  premium?: number;
+  /** Missing on a quick quote, which skips health and build. */
+  heightIn?: number;
+  weightLb?: number;
   conditions: ConditionInput[];
+  product?: Product;
+  /** Term products only. Missing means every term length. */
+  termYears?: number;
+  /** Final expense only. Empty or missing means level, graded and guaranteed. */
+  coverageTypes?: string[];
+  rateClasses?: RateClass[];
+  /** A BILLING value: only plans that accept this way of paying. */
+  billing?: string;
+  /** Prices only: no health or build check. */
+  quick?: boolean;
 }
 
 export interface Plan {
@@ -41,6 +81,37 @@ export interface Plan {
   underwriting: string;
   /** Total price in cents (rate + fee) for each way of paying. */
   prices: Partial<Record<PayMode, number>>;
+  /** CSG's product number, used to look up the policy details. */
+  productId?: number | null;
+  /** Coverage in dollars this price buys. Differs per plan when quoting by premium. */
+  faceValue?: number | null;
+  /** The age the carrier priced, and how it counts it. */
+  ageUsed?: number | null;
+  ageBasis?: string | null;
+  /** BILLING values this plan accepts. Empty when CSG does not say. */
+  billing?: string[];
+}
+
+/** Shown when the agent opens "Policy info" on a plan. */
+export interface PlanDetails {
+  rateClass: string | null;
+  commissionNotes: string | null;
+  minAmount: number | null; // dollars
+  maxAmount: number | null;
+  minAge: number | null;
+  maxAge: number | null;
+  tags: { name: string; description: string }[];
+  billing: string[];
+  /** True when made up because the server has no CSG key. */
+  sample?: boolean;
+}
+
+/** Kept per agent. */
+export interface AgentSettings {
+  /** Names of carriers the agent is appointed with. */
+  appointed: string[];
+  /** Which notifications the agent wants. */
+  notify: { forms: boolean; tasks: boolean; stale: boolean; placed: boolean };
 }
 
 export interface DeclinedPlan {
@@ -52,6 +123,8 @@ export interface DeclinedPlan {
 
 export interface QuoteResult {
   eligible: Plan[];
+  /** Plans that do not match the search exactly but are close, for example a different coverage amount. */
+  alternative?: Plan[];
   declined: DeclinedPlan[];
   /** True when the server has no CSG key and answered with sample data. */
   sample: boolean;
@@ -82,7 +155,7 @@ export interface SavedCondition {
   categoryId: number;
   name: string;
   /** Question id to answer. */
-  answers: Record<string, string>;
+  answers: Record<string, AnswerValue>;
 }
 
 export interface ClientData {
@@ -97,6 +170,19 @@ export interface ClientData {
   inches: string;
   weight: string;
   conditions: SavedCondition[];
+  // Added later, so older saved clients do not have them.
+  product?: Product;
+  termYears?: string;
+  ageMode?: 'dob' | 'age';
+  age?: string;
+  placeMode?: 'state' | 'zip';
+  zip?: string;
+  quoteBy?: 'coverage' | 'premium';
+  premium?: string;
+  coverageType?: string;
+  rateClass?: string;
+  billing?: string;
+  medications?: string[];
 }
 
 export interface LastQuote {
@@ -119,10 +205,40 @@ export interface Intake {
   extra: { label: string; value: string }[];
 }
 
+/** The agent's own note on a client. */
+export interface Note {
+  id: string;
+  text: string;
+  at: string;
+}
+
+/** A reminder or an appointment for a client. */
+export interface Task {
+  id: string;
+  kind: 'reminder' | 'appointment';
+  title: string;
+  /** Local date and time as typed: YYYY-MM-DDTHH:mm. */
+  due: string;
+  done: boolean;
+  createdAt: string;
+}
+
+export const ACTIVITY_KINDS = ['client', 'quote', 'application', 'note', 'task', 'medical'] as const;
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+/** One line in the client's history, written by the server when something changes. */
+export interface ActivityEntry {
+  at: string;
+  kind: ActivityKind;
+  text: string;
+}
+
 export interface ClientRecord extends ClientBody {
   intake?: Intake | null;
   medical?: Medical | null;
   applications?: Application[];
+  notes?: Note[];
+  tasks?: Task[];
+  activity?: ActivityEntry[];
   id: string;
   createdAt: string;
   updatedAt: string;
@@ -210,6 +326,8 @@ export interface DirectoryEntry {
 export interface Medical {
   /** The ZIP code searches start from. */
   zip: string;
+  /** Mail-order or online pharmacies, typed in by name. */
+  onlinePharmacies?: string[];
   prescriptions: Prescription[];
   providers: DirectoryEntry[];
   pharmacies: DirectoryEntry[];

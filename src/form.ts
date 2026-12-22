@@ -1,11 +1,11 @@
-import type { ClientData, Question, QuoteInput } from '../shared/types.ts';
+import type { AnswerValue, ClientData, Product, Question, QuoteInput, RateClass } from '../shared/types.ts';
 
 export interface ConditionDraft {
   categoryId: number;
   name: string;
   /** null while the follow-up questions are loading. */
   questions: Question[] | null;
-  answers: Record<number, string>;
+  answers: Record<number, AnswerValue>;
 }
 
 /** What the agent has typed so far. Kept as text so half-filled fields are allowed. */
@@ -21,6 +21,21 @@ export interface Draft {
   inches: string;
   weight: string;
   conditions: ConditionDraft[];
+  product: Product;
+  termYears: string;
+  /** Whether the agent typed a date of birth or just an age. */
+  ageMode: 'dob' | 'age';
+  age: string;
+  /** Whether the agent picked a state or typed a ZIP code. */
+  placeMode: 'state' | 'zip';
+  zip: string;
+  quoteBy: 'coverage' | 'premium';
+  premium: string;
+  /** Empty means any. */
+  coverageType: string;
+  rateClass: string;
+  billing: string;
+  medications: string[];
 }
 
 export const emptyDraft: Draft = {
@@ -35,7 +50,31 @@ export const emptyDraft: Draft = {
   inches: '',
   weight: '',
   conditions: [],
+  product: 'fex',
+  termYears: '20',
+  ageMode: 'dob',
+  age: '',
+  placeMode: 'state',
+  zip: '',
+  quoteBy: 'coverage',
+  premium: '',
+  coverageType: '',
+  rateClass: '',
+  billing: '',
+  medications: [],
 };
+
+export const PRODUCTS: [Product, string][] = [
+  ['fex', 'Final expense'],
+  ['term', 'Simplified issue term'],
+  ['siul', 'Simplified issue IUL'],
+];
+export const COVERAGE_PRESETS: Record<Product, string[]> = {
+  fex: ['5000', '10000', '15000', '20000', '25000'],
+  term: ['50000', '100000', '250000', '500000'],
+  siul: ['25000', '50000', '100000', '250000'],
+};
+const MAX_COVERAGE: Record<Product, number> = { fex: 100000, term: 2000000, siul: 2000000 };
 
 /** What gets stored: the draft without the loaded question lists. */
 export function toClientData(d: Draft): ClientData {
@@ -54,6 +93,7 @@ export function toClientData(d: Draft): ClientData {
 /** Back from storage: questions are loaded again when the form opens. */
 export function fromClientData(data: ClientData): Draft {
   return {
+    ...emptyDraft,
     ...data,
     conditions: data.conditions.map((c) => ({
       categoryId: c.categoryId,
@@ -78,16 +118,28 @@ export function ageOn(dob: string, today = new Date()): number | null {
   return age;
 }
 
-export function validate(d: Draft): Errors {
+/** The age the quote uses: typed directly, or worked out from the date of birth. */
+export const draftAge = (d: Draft): number | null =>
+  d.ageMode === 'age' ? (/^\d{1,3}$/.test(d.age) ? Number(d.age) : null) : ageOn(d.dob);
+
+/** With quick set, only what a price needs is checked: no height, weight or health. */
+export function validate(d: Draft, quick = false): Errors {
   const errors: Errors = {};
-  const age = ageOn(d.dob);
-  if (age === null) errors.dob = 'Enter the date of birth.';
+  const age = draftAge(d);
+  if (age === null) errors.dob = d.ageMode === 'age' ? 'Enter the age.' : 'Enter the date of birth.';
   else if (age < 18 || age > 100) errors.dob = 'Age must be between 18 and 100.';
-  if (!d.state) errors.state = 'Choose a state.';
+  if (!d.state) errors.state = d.placeMode === 'zip' ? 'Enter a 5-digit ZIP code we can find.' : 'Choose a state.';
   if (!d.sex) errors.sex = 'Choose one.';
   if (!d.tobacco) errors.tobacco = 'Choose one.';
-  const coverage = Number(d.coverage);
-  if (!(coverage >= 1000 && coverage <= 100000)) errors.coverage = 'Enter an amount from $1,000 to $100,000.';
+  if (d.quoteBy === 'premium') {
+    const premium = Number(d.premium);
+    if (!(premium >= 5 && premium <= 5000)) errors.coverage = 'Enter a monthly amount from $5 to $5,000.';
+  } else {
+    const coverage = Number(d.coverage);
+    const max = MAX_COVERAGE[d.product];
+    if (!(coverage >= 1000 && coverage <= max)) errors.coverage = `Enter an amount from $1,000 to $${max.toLocaleString('en-US')}.`;
+  }
+  if (quick) return errors;
   const feet = Number(d.feet);
   const inches = Number(d.inches || 0);
   if (!(feet >= 3 && feet <= 7) || !(inches >= 0 && inches <= 11)) errors.height = 'Enter feet (3 to 7) and inches (0 to 11).';
@@ -96,29 +148,48 @@ export function validate(d: Draft): Errors {
   return errors;
 }
 
-export function toInput(d: Draft): QuoteInput {
+export function toInput(d: Draft, quick = false): QuoteInput {
+  const byAge = d.ageMode === 'age';
   return {
     firstName: d.firstName.trim(),
     lastName: d.lastName.trim(),
-    dob: d.dob,
+    dob: byAge ? '' : d.dob,
+    ...(byAge ? { age: Number(d.age) } : {}),
     state: d.state,
     sex: d.sex as 'M' | 'F',
     tobacco: d.tobacco === 'yes',
-    coverage: Number(d.coverage),
-    heightIn: Number(d.feet) * 12 + Number(d.inches || 0),
-    weightLb: Number(d.weight),
-    conditions: d.conditions.map((c) => {
-      const dateQuestion = c.questions?.find((q) => q.tag === 'last_date_of_treatment');
-      const lastTreatmentDate = dateQuestion ? c.answers[dateQuestion.id] : undefined;
-      return {
-        categoryId: c.categoryId,
-        name: c.name,
-        ...(lastTreatmentDate ? { lastTreatmentDate } : {}),
-        answers: Object.entries(c.answers).map(([id, value]) => ({ questionId: Number(id), value })),
-      };
-    }),
+    coverage: d.quoteBy === 'premium' ? 0 : Number(d.coverage),
+    ...(d.quoteBy === 'premium' ? { premium: Number(d.premium) } : {}),
+    product: d.product,
+    ...(d.product === 'term' && d.termYears ? { termYears: Number(d.termYears) } : {}),
+    ...(d.product === 'fex' && d.coverageType ? { coverageTypes: [d.coverageType] } : {}),
+    ...(d.rateClass ? { rateClasses: [d.rateClass as RateClass] } : {}),
+    ...(d.billing ? { billing: d.billing } : {}),
+    ...(quick
+      ? { quick: true, conditions: [] }
+      : {
+          heightIn: Number(d.feet) * 12 + Number(d.inches || 0),
+          weightLb: Number(d.weight),
+          conditions: d.conditions.map((c) => {
+            const dateQuestion = c.questions?.find((q) => q.tag === 'last_date_of_treatment');
+            const date = dateQuestion ? c.answers[dateQuestion.id] : undefined;
+            const lastTreatmentDate = typeof date === 'string' ? date : undefined;
+            return {
+              categoryId: c.categoryId,
+              name: c.name,
+              ...(lastTreatmentDate ? { lastTreatmentDate } : {}),
+              answers: Object.entries(c.answers).map(([id, value]) => ({ questionId: Number(id), value })),
+            };
+          }),
+        }),
   };
 }
+
+/** "$15,000 coverage" or "$75.00 a month", whichever the quote is built on. */
+export const quoteTarget = (d: Draft): string =>
+  d.quoteBy === 'premium'
+    ? Number(d.premium) > 0 ? `${money(Number(d.premium) * 100)} a month` : 'Not entered'
+    : Number(d.coverage) > 0 ? `$${Number(d.coverage).toLocaleString('en-US')}` : 'Not entered';
 
 export const money = (cents: number) =>
   (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
