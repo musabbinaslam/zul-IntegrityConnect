@@ -48,5 +48,15 @@ export function parseMedical(body: unknown): Medical | string {
   const pharmacies = entries(raw.pharmacies);
   if (!providers) return 'The providers are not valid.';
   if (!pharmacies) return 'The pharmacies are not valid.';
-  return { zip, prescriptions, providers, pharmacies };
+  // Mail-order pharmacies are not in the directory by location, so they are kept by name.
+  const online: string[] = [];
+  if (raw.onlinePharmacies !== undefined) {
+    if (!Array.isArray(raw.onlinePharmacies) || raw.onlinePharmacies.length > 10) return 'The online pharmacies are not valid.';
+    for (const item of raw.onlinePharmacies) {
+      const name = text(item, 200);
+      if (!name) return 'The online pharmacies are not valid.';
+      if (!online.includes(name)) online.push(name);
+    }
+  }
+  return { zip, prescriptions, providers, pharmacies, ...(online.length ? { onlinePharmacies: online } : {}) };
 }

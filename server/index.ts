@@ -351,7 +351,7 @@ app.get(
   '/api/directory/providers',
   route(async (req, res) => {
     const query = directoryQuery(req, res);
-    if (query) res.json(await searchProviders(query.q, req.query.by === 'specialty' ? 'specialty' : 'name', query.zip, query.miles));
+    if (query) res.json(await searchProviders(query.q, req.query.by === 'specialty' ? 'specialty' : req.query.by === 'organization' ? 'organization' : 'name', query.zip, query.miles));
   }),
 );
 
@@ -408,7 +408,8 @@ app.get(
   '/api/medications',
   route(async (req, res) => {
     const term = String(req.query.q ?? '').trim().slice(0, 60);
-    if (term.length < 3) res.json([]);
+    if (!allow(`meds:${req.uid}`, 40, MINUTE)) res.status(429).json({ error: 'Too many searches. Wait a minute and try again.' });
+    else if (term.length < 3) res.json([]);
     else if (hasKey()) res.json(await searchMedications(term));
     else res.json(Object.keys(sampleMedications).filter((name) => name.toLowerCase().includes(term.toLowerCase())));
   }),
@@ -431,6 +432,7 @@ app.get(
   route(async (req, res) => {
     const id = Number(req.params.productId);
     if (!Number.isInteger(id) || id <= 0) res.status(400).json({ error: 'Unknown plan.' });
+    else if (!allow(`plans:${req.uid}`, 60, MINUTE)) res.status(429).json({ error: 'Too many requests. Wait a minute and try again.' });
     else res.json(hasKey() ? await fetchProduct(id) : sampleProduct(id));
   }),
 );

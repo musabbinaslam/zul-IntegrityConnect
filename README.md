@@ -5,9 +5,13 @@ Quoting platform for life-insurance agents. So far it has:
 - **Sign in**: each agent signs in with email and password (Firebase Authentication).
 - **Dashboard**: what needs the agent's attention (client forms to review, unfinished intakes), counts, and recent activity.
 - **Clients**: the agent's saved clients, with a profile for each. Agents only see their own.
-- **New quote**: the agent enters the client, coverage and health conditions once. A quote with a name on it is saved as a client; a half-filled intake can be saved and finished later.
+- **New quote**: the agent picks the product (final expense, simplified issue term, simplified issue IUL) and enters the client once. Quote by coverage amount or by monthly premium, by date of birth or age, by state or ZIP code, and narrow by coverage type, payment type and rate class. Searching a medication shows the conditions it points to. A quote with a name on it is saved as a client; a half-filled intake can be saved and finished later.
+- **Quick quote**: prices from age, state, sex and tobacco alone, with no health check. The answers carry over into a full quote.
 - **Forms**: the agent builds an intake form and sends the client a link. The client fills it in on their phone with no sign-in, and the answers arrive as a new client ready to quote.
-- **Compare plans**: every final expense plan the client is likely eligible for, lowest price first, plus the plans that are not likely eligible and why.
+- **Plans**: every plan the client is likely eligible for, lowest price first, with how many were found and how many the filters hide. Each plan opens its policy info (rate class, coverage range, issue ages, commission notes, payment types). Tick two or three to compare side by side. Agents mark the carriers they are appointed with and can show only those. Plans that are not likely eligible are listed with the reason.
+- **Client page**: reminders and appointments, notes, a history of what changed, applications, and a medical profile with conditions, prescriptions, providers and pharmacies.
+- **Calendar, Production, Reports**: every client's reminders by week, applications and placed premium with a CSV download, and how far clients get from added to placed.
+- **Marketing, Learning, Notifications**: form links and message templates to copy, how-to guides and carrier agent sites, and a bell for filled-in forms, due reminders, waiting applications and placed policies.
 
 Prices and eligibility come from the CSG Actuarial API. Clients are stored in Firestore.
 
@@ -64,7 +68,7 @@ Clicking Apply on a plan adds an application to that client's page (carrier, pla
 
 A client's page lists their prescriptions, providers and pharmacies. Each has an Add button that opens a search:
 
-- Providers and pharmacies come from the NPI Registry, the public U.S. provider directory. Search by name or specialty, ZIP code and distance (5 to 50 miles).
+- Providers and pharmacies come from the NPI Registry, the public U.S. provider directory. Search by doctor's name, clinic or hospital, or specialty, with ZIP code and distance (5 to 50 miles). Mail-order pharmacies are added by name.
 - Medicine names and strengths come from RxTerms (National Library of Medicine).
 
 Both are free and need no key. Only the search words and the ZIP code are sent; nothing about the client is. The server must be able to reach `npiregistry.cms.hhs.gov` and `clinicaltables.nlm.nih.gov`. Distances are between ZIP code centres, so they are approximate. This is for the agent's records: it is not sent to CSG and does not change quotes.
@@ -138,6 +142,7 @@ npm run typecheck
 ## Not built yet
 
 - Reading application status from carriers (the agent updates it by hand), commissions, documents.
-- Term and IUL quoting, plan details, side-by-side compare.
+- Fully underwritten term and IUL (the CSG rates API prices simplified issue products only).
+- Calendar sync with Google or Outlook, and notifications by email or text.
 - Sending the form link by text or email from the platform (the agent copies the link for now).
 - Per-carrier field mappings for the extension, and publishing it to the Chrome Web Store.

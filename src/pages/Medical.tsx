@@ -8,6 +8,7 @@ type Open = 'prescription' | 'provider' | 'pharmacy' | null;
 /** Prescriptions, providers and pharmacies on the client profile. Every change is saved straight away. */
 export function MedicalProfile({ client, onSaved }: { client: ClientRecord; onSaved: (client: ClientRecord) => void }) {
   const medical = client.medical ?? EMPTY;
+  const online = medical.onlinePharmacies ?? [];
   const [open, setOpen] = useState<Open>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,9 +47,19 @@ export function MedicalProfile({ client, onSaved }: { client: ClientRecord; onSa
         ))}
       </Section>
 
-      <Section title="Pharmacy" count={medical.pharmacies.length} add="Add pharmacy" onAdd={() => setOpen('pharmacy')}>
+      <Section title="Pharmacy" count={medical.pharmacies.length + online.length} add="Add pharmacy" onAdd={() => setOpen('pharmacy')}>
         {medical.pharmacies.map((p, i) => (
           <Entry key={p.npi} entry={p} onRemove={() => save({ ...medical, pharmacies: without(medical.pharmacies, i) })} />
+        ))}
+        {online.map((name, i) => (
+          <li key={name}>
+            <span className="entry">
+              <span>{name}</span>
+              <span className="muted small">Online or mail order</span>
+            </span>
+            <button type="button" className="link danger" aria-label={`Remove ${name}`}
+              onClick={() => save({ ...medical, onlinePharmacies: without(online, i) })}>Remove</button>
+          </li>
         ))}
       </Section>
 
@@ -66,7 +77,10 @@ export function MedicalProfile({ client, onSaved }: { client: ClientRecord; onSa
       )}
       {open === 'pharmacy' && (
         <DirectoryDialog kind="pharmacy" medical={medical} taken={medical.pharmacies} onClose={() => setOpen(null)}
-          onAdd={(entry, zip) => save({ ...medical, zip, pharmacies: [...medical.pharmacies, entry] })} />
+          onAdd={(entry, zip) => save({ ...medical, zip, pharmacies: [...medical.pharmacies, entry] })}
+          onAddOnline={async (name) => {
+            if (await save({ ...medical, onlinePharmacies: [...online.filter((n) => n !== name), name] })) setOpen(null);
+          }} />
       )}
     </>
   );
@@ -200,31 +214,45 @@ function PrescriptionDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (p
   );
 }
 
-function DirectoryDialog({ kind, medical, taken, onClose, onAdd }: {
+const PER_PAGE = 8;
+/** Mail-order pharmacies agents meet most often. Any other name can be typed. */
+const MAIL_ORDER = ['CVS Caremark Mail Service', 'Express Scripts', 'OptumRx Home Delivery', 'Humana CenterWell Pharmacy', 'Walgreens Mail Service', 'Amazon Pharmacy'];
+
+function DirectoryDialog({ kind, medical, taken, onClose, onAdd, onAddOnline }: {
   kind: 'provider' | 'pharmacy';
   medical: Medical;
   taken: DirectoryEntry[];
   onClose: () => void;
   onAdd: (entry: DirectoryEntry, zip: string) => Promise<boolean>;
+  onAddOnline?: (name: string) => void;
 }) {
   const provider = kind === 'provider';
   const [term, setTerm] = useState('');
-  const [by, setBy] = useState<'name' | 'specialty'>('name');
+  const [by, setBy] = useState<'name' | 'specialty' | 'organization'>('name');
+  const [where, setWhere] = useState<'physical' | 'online'>('physical');
   const [zip, setZip] = useState(medical.zip);
   const [miles, setMiles] = useState(10);
+  const [street, setStreet] = useState('');
   const [found, setFound] = useState<DirectorySearch | null>(null);
   const [searched, setSearched] = useState('');
+  const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const online = !provider && where === 'online';
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (online) {
+      if (term.trim().length < 2) setError('Enter the name of the pharmacy.');
+      else onAddOnline?.(term.trim());
+      return;
+    }
     if (!/^\d{5}$/.test(zip)) {
       setError('Enter a 5-digit ZIP code.');
       return;
     }
     if (provider && term.trim().length < 2) {
-      setError(by === 'name' ? "Enter the doctor's last name." : 'Enter a specialty, for example Cardiology.');
+      setError(by === 'name' ? "Enter the doctor's last name." : by === 'organization' ? 'Enter the name of the clinic or hospital.' : 'Enter a specialty, for example Cardiology.');
       return;
     }
     setError(null);
@@ -232,6 +260,7 @@ function DirectoryDialog({ kind, medical, taken, onClose, onAdd }: {
     try {
       setFound(provider ? await searchProviders(term.trim(), by, zip, miles) : await searchPharmacies(term.trim(), zip, miles));
       setSearched(`${miles} miles of ${zip}`);
+      setPage(0);
     } catch (err) {
       setFound(null);
       setError(err instanceof Error ? err.message : 'Search failed. Try again.');
@@ -241,54 +270,89 @@ function DirectoryDialog({ kind, medical, taken, onClose, onAdd }: {
   }
 
   const pick = ({ miles: _miles, ...entry }: DirectoryResult) => onAdd(entry, zip);
+  // The street box narrows what was found; it does not run a new search.
+  const wanted = street.trim().toLowerCase();
+  const matches = found ? found.results.filter((r) => !wanted || r.address.toLowerCase().includes(wanted)) : [];
+  const pages = Math.max(1, Math.ceil(matches.length / PER_PAGE));
+  const current = Math.min(page, pages - 1);
+  const label = provider ? (by === 'name' ? "Doctor's name" : by === 'organization' ? 'Clinic or hospital name' : 'Specialty') : online ? 'Pharmacy name' : 'Pharmacy name (optional)';
 
   return (
     <Dialog
       title={provider ? 'Add a provider' : 'Add a pharmacy'}
-      help={provider ? "Search for the client's doctor near their home." : 'Search for the pharmacy the client uses.'}
+      help={provider ? "Search for the client's doctor or clinic near their home." : 'Search for the pharmacy the client uses.'}
       onClose={onClose}
     >
       <form className="dialog-body" onSubmit={submit} noValidate>
-        {provider && (
+        {provider ? (
           <fieldset className="plain">
             <legend>Search by</legend>
             <div className="seg">
               <label className={by === 'name' ? 'on' : ''}><input type="radio" name="by" checked={by === 'name'} onChange={() => setBy('name')} /><span>Doctor's name</span></label>
+              <label className={by === 'organization' ? 'on' : ''}><input type="radio" name="by" checked={by === 'organization'} onChange={() => setBy('organization')} /><span>Clinic or hospital</span></label>
               <label className={by === 'specialty' ? 'on' : ''}><input type="radio" name="by" checked={by === 'specialty'} onChange={() => setBy('specialty')} /><span>Specialty</span></label>
+            </div>
+          </fieldset>
+        ) : (
+          <fieldset className="plain">
+            <legend>Pharmacy type</legend>
+            <div className="seg">
+              <label className={where === 'physical' ? 'on' : ''}><input type="radio" name="where" checked={where === 'physical'} onChange={() => { setWhere('physical'); setError(null); }} /><span>Physical</span></label>
+              <label className={where === 'online' ? 'on' : ''}><input type="radio" name="where" checked={where === 'online'} onChange={() => { setWhere('online'); setError(null); }} /><span>Online or mail order</span></label>
             </div>
           </fieldset>
         )}
         <div className="field">
-          <label htmlFor="dir-term">{provider ? (by === 'name' ? "Doctor's name" : 'Specialty') : 'Pharmacy name (optional)'}</label>
-          <input id="dir-term" value={term} onChange={(e) => setTerm(e.target.value)} autoComplete="off" autoFocus
-            placeholder={provider ? (by === 'name' ? 'Smith, or Maria Smith' : 'Cardiology') : 'Any pharmacy'} />
+          <label htmlFor="dir-term">{label}</label>
+          <input id="dir-term" value={term} onChange={(e) => setTerm(e.target.value)} autoComplete="off" autoFocus list={online ? 'mail-order' : undefined}
+            placeholder={provider ? (by === 'name' ? 'Smith, or Maria Smith' : by === 'organization' ? 'Baylor, or Family Clinic' : 'Cardiology') : online ? 'Express Scripts' : 'Any pharmacy'} />
+          {online && <datalist id="mail-order">{MAIL_ORDER.map((name) => <option key={name} value={name} />)}</datalist>}
         </div>
-        <div className="dialog-row">
-          <div className="field">
-            <label htmlFor="dir-zip">ZIP code</label>
-            <input id="dir-zip" inputMode="numeric" maxLength={5} value={zip} onChange={(e) => setZip(e.target.value.replace(/\D/g, ''))} autoComplete="off" />
+        {online ? (
+          <div className="dialog-foot">
+            <span className="muted small grow">Mail-order pharmacies have no local address, so the name is saved as typed.</span>
+            <button type="submit" className="btn primary">Add pharmacy</button>
           </div>
-          <div className="field">
-            <label htmlFor="dir-miles">Distance</label>
-            <select id="dir-miles" value={miles} onChange={(e) => setMiles(Number(e.target.value))}>
-              {[5, 10, 25, 50].map((m) => <option key={m} value={m}>{m} miles</option>)}
-            </select>
+        ) : (
+          <div className="dialog-row">
+            <div className="field">
+              <label htmlFor="dir-zip">ZIP code</label>
+              <input id="dir-zip" inputMode="numeric" maxLength={5} value={zip} onChange={(e) => setZip(e.target.value.replace(/\D/g, ''))} autoComplete="off" />
+            </div>
+            <div className="field">
+              <label htmlFor="dir-miles">Distance</label>
+              <select id="dir-miles" value={miles} onChange={(e) => setMiles(Number(e.target.value))}>
+                {[5, 10, 25, 50].map((m) => <option key={m} value={m}>{m} miles</option>)}
+              </select>
+            </div>
+            <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Searching…' : 'Search'}</button>
           </div>
-          <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Searching…' : 'Search'}</button>
-        </div>
+        )}
         {error && <p className="error" role="alert">{error}</p>}
       </form>
 
-      <div className="dialog-results" role="status">
-        {found && (
-          <>
-            <p className="muted small">
-              {found.results.length === 0
-                ? `No results within ${searched}. Try a wider distance or a different spelling.`
-                : `${found.results.length} result${found.results.length === 1 ? '' : 's'} within ${searched}, nearest first.${found.partial ? ' There are more: add a name to narrow it down.' : ''}`}
-            </p>
+      {!online && (
+        <div className="dialog-results">
+          {found && found.results.length > PER_PAGE && (
+            <div className="field">
+              <label htmlFor="dir-street">Street or city (optional)</label>
+              <input id="dir-street" value={street} autoComplete="off" placeholder="Main St" onChange={(e) => { setStreet(e.target.value); setPage(0); }} />
+            </div>
+          )}
+          <div role="status">
+            {found && (
+              <p className="muted small">
+                {found.results.length === 0
+                  ? `No results within ${searched}. Try a wider distance or a different spelling.`
+                  : matches.length === 0
+                    ? `None of the ${found.results.length} results has "${street.trim()}" in its address.`
+                    : `${matches.length} result${matches.length === 1 ? '' : 's'} within ${searched}, nearest first.${found.partial ? ' There are more: add a name to narrow it down.' : ''}`}
+              </p>
+            )}
+          </div>
+          {matches.length > 0 && (
             <ul className="rows">
-              {found.results.map((r) => {
+              {matches.slice(current * PER_PAGE, (current + 1) * PER_PAGE).map((r) => {
                 const added = taken.some((t) => t.npi === r.npi);
                 return (
                   <li key={r.npi}>
@@ -304,13 +368,22 @@ function DirectoryDialog({ kind, medical, taken, onClose, onAdd }: {
                 );
               })}
             </ul>
-          </>
-        )}
-      </div>
-      <div className="dialog-foot">
-        <span className="muted small grow">Source: NPI Registry, the public U.S. provider directory.</span>
-        <button type="button" className="btn primary" onClick={onClose}>Done</button>
-      </div>
+          )}
+          {pages > 1 && (
+            <div className="pager">
+              <button type="button" className="btn small-btn" disabled={current === 0} onClick={() => setPage(current - 1)}>Previous</button>
+              <span className="muted small">Page {current + 1} of {pages}</span>
+              <button type="button" className="btn small-btn" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>Next</button>
+            </div>
+          )}
+        </div>
+      )}
+      {!online && (
+        <div className="dialog-foot">
+          <span className="muted small grow">Source: NPI Registry, the public U.S. provider directory.</span>
+          <button type="button" className="btn primary" onClick={onClose}>Done</button>
+        </div>
+      )}
     </Dialog>
   );
 }

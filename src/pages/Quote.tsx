@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import type { LastQuote, Plan, QuoteResult } from '../../shared/types.ts';
 import { addApplication, getClient, getQuotes, saveClient } from '../api.ts';
 import { clientName, emptyDraft, fromClientData, toClientData, toInput, type Draft } from '../form.ts';
@@ -12,7 +12,9 @@ type Saved = 'saved' | 'no-name' | 'failed';
 export function Quote() {
   const { id } = useParams();
   const [clientId, setClientId] = useState<string | null>(id ?? null);
-  const [draft, setDraft] = useState<Draft | null>(id ? null : emptyDraft);
+  // A quick quote hands its answers over so they are not typed twice.
+  const carried = (useLocation().state as { draft?: Draft } | null)?.draft;
+  const [draft, setDraft] = useState<Draft | null>(id ? null : carried ? { ...emptyDraft, ...carried } : emptyDraft);
   const [lastQuote, setLastQuote] = useState<LastQuote | null>(null);
   const [result, setResult] = useState<QuoteResult | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);

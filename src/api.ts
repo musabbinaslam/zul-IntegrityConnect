@@ -90,7 +90,7 @@ export const saveMedical = (id: string, medical: Medical) =>
 
 const query = (params: Record<string, string | number>) =>
   new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
-export const searchProviders = (q: string, by: 'name' | 'specialty', zip: string, miles: number) =>
+export const searchProviders = (q: string, by: 'name' | 'specialty' | 'organization', zip: string, miles: number) =>
   request<DirectorySearch>(`/api/directory/providers?${query({ q, by, zip, miles })}`);
 export const searchPharmacies = (q: string, zip: string, miles: number) =>
   request<DirectorySearch>(`/api/directory/pharmacies?${query({ q, zip, miles })}`);

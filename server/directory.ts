@@ -191,15 +191,21 @@ async function search(key: string, zip: string, area: Area, byName: Record<strin
 
 const clean = (term: string) => term.replace(/[^\p{L}\p{N} '&.-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
 
-export async function searchProviders(term: string, by: 'name' | 'specialty', zip: string, miles: number): Promise<DirectorySearch> {
+export type ProviderSearch = 'name' | 'specialty' | 'organization';
+
+export async function searchProviders(term: string, by: ProviderSearch, zip: string, miles: number): Promise<DirectorySearch> {
   const q = clean(term);
-  if (q.length < 2) throw new DirectoryError(400, by === 'name' ? "Enter at least 2 letters of the doctor's name." : 'Enter a specialty.');
+  if (q.length < 2) {
+    throw new DirectoryError(400, by === 'name' ? "Enter at least 2 letters of the doctor's name." : by === 'organization' ? 'Enter at least 2 letters of the clinic or hospital name.' : 'Enter a specialty.');
+  }
   const area = areaFor(zip, miles);
   const key = `prov:${by}:${q.toLowerCase()}:${zip}:${miles}`;
   if (by === 'specialty') {
     const specialty = SPECIALTY[q.toLowerCase()] ?? q;
     return search(key, zip, area, null, { enumeration_type: 'NPI-1', taxonomy_description: specialty });
   }
+  // Clinics, hospitals and group practices are listed as organizations, not people.
+  if (by === 'organization') return search(key, zip, area, { organization_name: `${q}*` }, { enumeration_type: 'NPI-2' });
   const words = q.split(' ');
   const last = words[words.length - 1];
   const name: Record<string, string> = { last_name: `${last}*` };
