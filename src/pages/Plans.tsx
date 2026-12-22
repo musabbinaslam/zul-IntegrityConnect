@@ -195,9 +195,13 @@ export function Plans({ draft, result, onEdit, notice, onApply }: {
           </div>
           {shown.length === 0 && (
             <p className="card pad muted">
-              {result.eligible.length === 0
-                ? 'No plan looks eligible with these answers. Check the health answers or try a lower coverage amount.'
-                : 'No plan matches these filters. Turn a filter back on.'}
+              {result.eligible.length > 0
+                ? 'No plan matches these filters. Turn a filter back on.'
+                : result.declined.length + alternative.length === 0
+                  ? `The quote service sent back no plans at all for this search, so this is not about the health answers. ${byPremium ? 'Try quoting by coverage amount instead of monthly premium' : 'Try another coverage amount'}, and set coverage type, payment type and rate class back to "any".`
+                  : alternative.length > 0
+                    ? 'No plan matches this search exactly. The close matches are listed below.'
+                    : `All ${result.declined.length} plans look not eligible with these health answers. The reasons are listed below.`}
             </p>
           )}
           {shown.length > 0 && (

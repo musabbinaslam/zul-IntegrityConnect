@@ -500,7 +500,15 @@ app.post(
       return new Map();
     });
     const { used, limit } = usage();
-    res.json({ ...normalizeRates(rates, carriers), ...(limit ? { usage: { used, limit } } : {}) });
+    const result = normalizeRates(rates, carriers);
+    // Counts only, never the answers: enough to tell "CSG sent nothing" from "we dropped it" from "all declined".
+    const n = (list: unknown) => (Array.isArray(list) ? list.length : 0);
+    console.log(
+      `CSG rates (${input.product ?? 'fex'}, by ${input.premium !== undefined ? 'premium' : 'coverage'}): ` +
+        `${n(rates.eligible)} eligible, ${n(rates.alternative)} alternative, ${n(rates.ineligible)} ineligible, ${n(rates.unknown)} unknown. ` +
+        `Shown: ${result.eligible.length} eligible, ${result.alternative?.length ?? 0} close matches, ${result.declined.length} not eligible.`,
+    );
+    res.json({ ...result, ...(limit ? { usage: { used, limit } } : {}) });
   }),
 );
 
