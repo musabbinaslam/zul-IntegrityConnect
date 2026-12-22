@@ -1,5 +1,6 @@
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './auth.tsx';
+import { Carriers } from './pages/Carriers.tsx';
 import { ClientProfile } from './pages/ClientProfile.tsx';
 import { Clients } from './pages/Clients.tsx';
 import { Dashboard } from './pages/Dashboard.tsx';
@@ -39,6 +40,7 @@ function Shell({ email, local, signOut }: { email: string; local: boolean; signO
           <NavLink className="nav-link" to="/marketing">Marketing</NavLink>
           <NavLink className="nav-link" to="/learning">Learning</NavLink>
           <NavLink className="nav-link" to="/forms">Forms</NavLink>
+          <NavLink className="nav-link" to="/carriers">My carriers</NavLink>
         </nav>
         <div className="account">
           <Link className="top-btn solid" to="/quote">New quote</Link>
@@ -68,6 +70,7 @@ function Shell({ email, local, signOut }: { email: string; local: boolean; signO
           <Route path="/quote" element={<Quote key="new" />} />
           <Route path="/quote/:id" element={<Quote />} />
           <Route path="/quick-quote" element={<QuickQuote />} />
+          <Route path="/carriers" element={<Carriers />} />
           <Route path="/calendar" element={<Calendar />} />
           <Route path="/production" element={<Production />} />
           <Route path="/reports" element={<Reports />} />

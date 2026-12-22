@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { BILLING, type AgentSettings, type Benefit, type Handoff, type PayMode, type Plan, type PlanDetails, type QuoteResult } from '../../shared/types.ts';
 import { getPlanDetails, getSettings, saveSettings } from '../api.ts';
 import { draftAge, money, PRODUCTS, quoteTarget, STATES, toInput, type Draft } from '../form.ts';
@@ -272,9 +273,10 @@ export function Plans({ draft, result, onEdit, notice, onApply }: {
             <input type="checkbox" checked={appointedOnly} disabled={appointed.length === 0} onChange={() => setAppointedOnly(!appointedOnly)} />
             My appointed carriers only
           </label>
-          {appointed.length === 0 && (
-            <p className="muted small">Open "Policy info" on a plan and tick "I am appointed with this carrier" to use this filter.</p>
-          )}
+          <p className="muted small">
+            {appointed.length === 0 ? 'You have not selected any carriers yet. ' : `${appointed.length} selected. `}
+            <Link to="/carriers">Choose my carriers</Link>
+          </p>
           {benefits.length > 1 && (
             <fieldset className="plain">
               <legend>Benefit</legend>
