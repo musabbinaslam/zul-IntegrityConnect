@@ -277,7 +277,7 @@ function render() {
   if (never.length > 0) out.push(section(`Never filled: ${never.length}`, 'Always left to you and the client.', [list(never)]));
 
   if (platform === 'ok' && rows.length > 0) {
-    const aiNote = ai === 'off' ? ' AI is off.' : ai === 'failed' ? ' The AI could not be reached.' : ai === 'limit' ? ' The AI reached its daily limit.' : '';
+    const aiNote = ai === 'off' ? ' AI is off.' : ai === 'failed' ? ' The AI could not be reached.' : ai === 'limit' ? ' The AI has reached its limit for now.' : '';
     out.push(el('p', { className: 'muted', id: 'counts', textContent: `Recognised ${counts.memory} from memory, ${counts.rule} by our rules, ${counts.ai} by AI; ${counts.fresh} new.${aiNote}` }));
   }
   $('result').replaceChildren(...out);

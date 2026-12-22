@@ -121,7 +121,21 @@ The extension has no sign-in of its own. It asks through the open platform tab, 
 
 ### Turning on the AI
 
-It works without AI: unknown questions are listed and the agent says what they ask for. To turn AI on, create a key at platform.claude.com and put it in `.env` as `ANTHROPIC_API_KEY`, then restart. (On a development machine `ant auth login` with `ANTHROPIC_PROFILE=default` in `.env` also works; ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart.) `AI_DAILY_CALLS` caps the calls per day. Each call is logged with its size, never its content. The stronger model needs an account with 30-day data retention.
+It works without AI: unknown questions are listed and the agent says what they ask for. To turn AI on, put one key in `.env` and restart. The start-up line says which AI is on.
+
+- **Gemini** (`GEMINI_API_KEY`, from aistudio.google.com) has a free tier, for testing with the practice forms. On it Google may use what is sent to improve its products and people may read it, and only a small number of calls a day are allowed. Move to a paid plan or to Claude before using real carrier pages.
+- **Claude** (`ANTHROPIC_API_KEY`, from platform.claude.com). On a development machine `ant auth login` with `ANTHROPIC_PROFILE=default` in `.env` also works; ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart. The stronger model needs an account with 30-day data retention.
+
+If both are set Claude is used, unless `AI_PROVIDER=gemini`. What has been learned is kept when you switch. `AI_DAILY_CALLS` caps the calls per day. Each call is logged with its size, never its content.
+
+The AI has one job, and code holds it to that:
+
+- It is given question wording and choices only, and no tools. It cannot see, fill or submit a page.
+- It must pick from a fixed list of topics in a fixed format. A reply in any other shape is dropped.
+- A name, date or amount is refused as the meaning of a yes/no question.
+- For health questions, the time period and every exception it reports must be in the question's own words, or the reading is not used to match other questions.
+- An answer it is unsure of is not shown as a guess. The agent is asked instead.
+- Nothing it says is filled until an agent confirms it.
 
 ### Practice forms
 

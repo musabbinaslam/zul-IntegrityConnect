@@ -11,7 +11,7 @@ import { parseClientBody } from './clients.ts';
 import { DirectoryError, searchDrugs, searchPharmacies, searchProviders } from './directory.ts';
 import { parseMedical } from './medical.ts';
 import { defaultForm, parseFormBody, parseSubmission } from './forms.ts';
-import { aiReady, readQuestions } from './ai.ts';
+import { aiReady, provider, readQuestions } from './ai.ts';
 import { learnQuestion, matchQuestions, parseLearnBody, parseMatchBody } from './questions.ts';
 import { allow } from './ratelimit.ts';
 import { CsgError, conditionsForMedication, fetchCarriers, fetchProduct, fetchQuestions, fetchRates, hasKey, searchConditions, searchMedications, usage } from './csg.ts';
@@ -562,6 +562,6 @@ const host = localMode ? '127.0.0.1' : '0.0.0.0';
 app.listen(port, host, () => {
   const data = hasKey() ? 'live CSG data' : 'sample data, no CSG_API_KEY';
   const signIn = localMode ? 'LOCAL MODE: no sign-in, clients are not saved' : 'Firebase sign-in';
-  const ai = aiReady() ? 'AI matching on' : 'AI matching off, no ANTHROPIC_API_KEY';
+  const ai = provider === 'gemini' ? 'AI matching on: Gemini' : provider === 'claude' ? 'AI matching on: Claude' : 'AI matching off, no AI key';
   console.log(`Server on http://localhost:${port} (${data}; ${signIn}; ${ai})`);
 });
