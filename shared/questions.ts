@@ -39,6 +39,10 @@ export const isTopic = (topic: unknown): topic is Topic =>
 export const topicLabel = (topic: Topic) => (isKey(topic) ? KEY_LABEL[topic] : OTHER_TOPICS[topic]);
 export const TOPICS = [...Object.keys(KEY_LABEL), ...Object.keys(OTHER_TOPICS)] as Topic[];
 
+/** Details we know the meaning of but do not fill: the agent does. Everything else is filled from the client's form. */
+const LEFT_TO_AGENT: ReadonlySet<Topic> = new Set<Topic>(['maritalStatus', 'payor', 'doctor', 'premiumLoan', 'startDate', 'riders', 'other']);
+export const isFilled = (topic: Topic) => !LEFT_TO_AGENT.has(topic);
+
 /** What a health question asks, in parts, so two carriers' wordings can be compared. */
 export interface HealthMeaning {
   conditions: string[];
@@ -88,6 +92,21 @@ export interface LearnedQuestion {
   /** A hint kept for the same wording under other headings, not a question of its own. */
   anyHeading?: boolean;
   updatedAt: string;
+}
+
+/** A field's name in the page's code, such as drug_abuse_yes_no. Saved before the real question could be read. */
+export const isCode = (label: string) => /^[a-z0-9]+(_[a-z0-9]+)+$/i.test(label.trim());
+
+/**
+ * Whether an admin is needed. Health questions are not: their answers come from the client's own form and
+ * are checked by the agent every time, so approving one here would change nothing.
+ */
+export function pile(q: LearnedQuestion): 'review' | 'health' | 'codes' | 'agents' | 'settled' {
+  if (q.disputed) return 'review';
+  if (q.byAdmin) return 'settled';
+  if (isCode(q.label)) return 'codes';
+  if (q.topic === 'health') return 'health';
+  return q.status === 'suggested' ? 'review' : 'agents';
 }
 
 // Never sent to the server or the AI, never filled. The agent or the client does these by hand.

@@ -178,7 +178,7 @@ const GUIDES: { title: string; minutes: number; steps: string[] }[] = [
       'Install the Quote Autofill extension in your browser once. Reload this site afterwards.',
       'On the plans list, click Apply on the plan the client chose. The carrier\'s agent site opens in a new tab.',
       'Sign in to the carrier site with your own login. The platform never sees or stores it.',
-      'On the application page, click the Quote Autofill icon and choose "Fill this page". Empty boxes are filled; anything already typed is left alone.',
+      'On the application page, click the Quote Autofill icon and choose "Fill this application". Every next page of it is then filled by itself, until you press Stop or leave the site. Empty boxes are filled; anything already typed is left alone.',
       'Check every answer before you submit. The application is added to the client\'s page so you can track its status.',
     ],
   },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PageQuestion } from '../shared/questions.ts';
+import { isFilled, pile, type LearnedQuestion, type PageQuestion } from '../shared/questions.ts';
 import { MemoryLedger, parseControls } from './aiLedger.ts';
 import { parseAdmins, requireAdmin, whoIs } from './auth.ts';
 import { forgetQuestion, learnQuestion, matchQuestions, settleQuestion } from './questions.ts';
@@ -102,5 +102,32 @@ describe('AI ledger', () => {
     expect(parseControls({ paused: true, dailyCalls: null })).toEqual({ paused: true, dailyCalls: null });
     expect(parseControls({ paused: false, dailyCalls: 0 })).toEqual({ paused: false, dailyCalls: 0 });
     for (const bad of [null, {}, { paused: 'no', dailyCalls: 1 }, { paused: false, dailyCalls: -1 }, { paused: false, dailyCalls: 1.5 }, { paused: false }]) expect(parseControls(bad)).toEqual(expect.any(String));
+  });
+});
+
+describe('what an admin is asked to look at', () => {
+  const l = (label: string, more: Partial<LearnedQuestion> = {}): LearnedQuestion => ({ key: label, host: null, label, section: '', topic: 'email', status: 'suggested', source: 'ai', health: null, confirmedBy: null, updatedAt: '2026-01-01', ...more });
+  it('keeps health questions and old field codes out of the review list, but never a disagreement', () => {
+    expect(pile(l('Where can we write to you?'))).toBe('review');
+    expect(pile(l('Have you had cancer?', { topic: 'health' }))).toBe('health');
+    expect(pile(l('drug_abuse_yes_no', { topic: 'health' }))).toBe('codes');
+    expect(pile(l('Have you had cancer?', { topic: 'health', disputed: 'other' }))).toBe('review');
+    expect(pile(l('E-mail', { status: 'confirmed', source: 'agent' }))).toBe('agents');
+    expect(pile(l('E-mail', { status: 'confirmed', byAdmin: true }))).toBe('settled');
+  });
+  it('sorts topics by whether they are filled', () => {
+    expect((['email', 'beneficiary', 'existingInsurance', 'health', 'firstName'] as const).every(isFilled)).toBe(true);
+    expect((['doctor', 'other', 'riders'] as const).some(isFilled)).toBe(false);
+  });
+  it('drops an old AI guess once our own rules know the question', async () => {
+    const memory = new MemoryStore();
+    const known = q('What is your employment type of cannabis?', { kind: 'choice', options: ['Yes', 'No'], label: 'Are you employed by a casino?' });
+    await matchQuestions('a.com', [q('Shoe colour')], memory, async () => [{ topic: 'other', health: null } as never]);
+    const [guess] = await listed(memory);
+    const { questionKey } = await import('./questions.ts');
+    await memory.putQuestions([{ ...guess, key: questionKey(known, null), label: known.label }]);
+    expect(await listed(memory)).toHaveLength(2);
+    expect(await one(memory, known)).toMatchObject({ topic: 'riskyWork' });
+    expect((await listed(memory)).map((x) => x.label)).toEqual(['Shoe colour']);
   });
 });

@@ -97,6 +97,8 @@ export async function matchQuestions(host: string, questions: PageQuestion[], me
     return key && meaning ? { healthKey: key, health: meaning } : { healthKey: `text:${keyOf(q)}` };
   };
   const found = new Map<string, Matched>();
+  /** AI guesses our own rules have since made needless. They would only fill up the admin's list. */
+  const stale: string[] = [];
   const unknown: PageQuestion[] = [];
   const fromMemory = (q: PageQuestion, m: Pick<LearnedQuestion, 'topic' | 'status' | 'health' | 'source'>, source: Matched['source']): Matched => ({
     id: q.id, topic: m.topic, source,
@@ -115,6 +117,7 @@ export async function matchQuestions(host: string, questions: PageQuestion[], me
     const usable = (topic: Topic | null | undefined) => (topic && !(isKey(topic) && elsewhere) ? topic : null);
     const reworded = health(q) ? null : usable(seen.get(wordingKey(q))?.topic);
     const common = health(q) ? null : (detailTopic(q) ?? otherPerson(q) ?? usable(topicFromForms(q.label)));
+    if (saved?.source === 'ai' && saved.status === 'suggested' && !saved.disputed && !health(q) && (q.rule || (saved.topic === 'other' && common))) stale.push(saved.key);
     if (saved?.status === 'confirmed') found.set(q.id, fromMemory(q, saved, 'memory'));
     else if (q.rule && !health(q)) found.set(q.id, { id: q.id, topic: q.rule, status: 'confirmed', source: 'rule' });
     // Our rules know this wording, so an old guess by the AI does not stand in their way.
@@ -127,6 +130,8 @@ export async function matchQuestions(host: string, questions: PageQuestion[], me
     else if (common) found.set(q.id, { id: q.id, topic: common, status: 'suggested', source: 'forms' });
     else unknown.push(q);
   }
+
+  if (stale.length > 0) await memory.removeQuestions(stale);
 
   let ai: MatchResult['ai'] = ask ? 'on' : 'off';
   let asked = 0;

@@ -1,11 +1,12 @@
-// Runs inside the carrier page when the agent clicks "Fill this page".
+// Runs inside the carrier page once the agent has clicked "Fill this application".
 // It only fills empty fields, never submits anything, and reports what it did.
 import type { Handoff } from '../../shared/types.ts';
 import { mapFor, type CarrierMap } from './carriers.ts';
 import { periodsIn, plain } from '../../shared/questions.ts';
 import { CUSTOM, OPTION, PLACEHOLDER, describe, nearbyText, optionLabels, visible, type Control } from './dom.ts';
+import { panel, watch } from './panel.ts';
 import { KEY_LABEL, has, matchKey, pickOption, textValue, tobaccoFits, usedTobacco, type FieldInfo, type Key } from './match.ts';
-import { registry, scanPage } from './scan.ts';
+import { registry, scanPage, onScreen } from './scan.ts';
 
 export interface FillReport {
   filled: string[];
@@ -31,6 +32,7 @@ function setValue(el: Control, value: string) {
 function mark(el: HTMLElement, check = false) {
   el.style.outline = `2px solid ${check ? '#c47a00' : '#1f5fd1'}`;
   el.style.outlineOffset = '1px';
+  if (check) el.dataset.quoteCheck = '1';
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -172,7 +174,19 @@ export function clearField(id: string) {
 }
 
 /** Whether these questions are still on the page as we left it. */
-export const alive = (ids: string[]) => ids.some((id) => registry.kept.get(id)?.[0]?.isConnected);
+export const alive = (ids: string[]) => { const here = new Set(onScreen()); return ids.filter((id) => here.has(id)); };
+
+/** Brings a question into view. */
+export function showField(id: string) {
+  const el = registry.kept.get(id)?.[0];
+  if (!el?.isConnected) return;
+  (visible(el) ? el : el.parentElement ?? el).scrollIntoView({ block: 'center' });
+  el.focus({ preventScroll: true });
+}
+/** Everything marked amber has been checked. */
+export function calm() {
+  for (const el of document.querySelectorAll<HTMLElement>('[style*="outline"]')) if (el.dataset.quoteCheck) { delete el.dataset.quoteCheck; mark(el); }
+}
 
 /**
  * `check` lists the questions whose meaning nobody has confirmed yet; they are filled but marked for checking.
@@ -323,4 +337,4 @@ export async function fillPage(client: Handoff, meanings: Record<string, Key | t
 }
 
 // The popup injects this file and then calls these by name.
-Object.assign(globalThis, { __quoteAutofill: fillPage, __quoteScan: scanPage, __quotePut: put, __quoteTick: tick, __quoteClear: clearField, __quoteAlive: alive });
+Object.assign(globalThis, { __quoteAutofill: fillPage, __quoteScan: scanPage, __quotePut: put, __quoteTick: tick, __quoteClear: clearField, __quoteAlive: alive, __quoteDoc: registry.doc, __quoteShow: showField, __quoteCalm: calm, __quoteWatch: watch, __quotePanel: panel });

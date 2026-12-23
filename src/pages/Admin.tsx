@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { TOPICS, isHealth, isKey, topicLabel, type HealthMeaning, type LearnedQuestion, type Topic } from '../../shared/questions.ts';
+import { TOPICS, isFilled, isHealth, isKey, pile, topicLabel, type HealthMeaning, type LearnedQuestion, type Topic } from '../../shared/questions.ts';
 import type { AiControls, AiStatus } from '../../shared/types.ts';
 import { forgetLearned, getAiStatus, listLearned, setAiControls, settleLearned } from '../api.ts';
 import { shortDate } from './Clients.tsx';
@@ -25,13 +25,14 @@ export function Admin() {
   );
 }
 
-const needsUs = (q: LearnedQuestion) => Boolean(q.disputed) || q.status === 'suggested';
 const VIEWS = {
-  review: ['Needs review', needsUs],
-  agents: ['Confirmed by agents', (q: LearnedQuestion) => !needsUs(q) && !q.byAdmin],
-  settled: ['Settled by an admin', (q: LearnedQuestion) => !needsUs(q) && Boolean(q.byAdmin)],
-  all: ['All', () => true],
-} as const satisfies Record<string, readonly [string, (q: LearnedQuestion) => boolean]>;
+  review: ['Needs review', (q: LearnedQuestion) => pile(q) === 'review', 'Those with a known meaning are still filled, marked amber for the agent to check. Settle one and it is filled without the amber mark, for everyone.'],
+  agents: ['Confirmed by agents', (q: LearnedQuestion) => pile(q) === 'agents', 'Nothing to do here. Change one only if it is wrong.'],
+  settled: ['Settled by an admin', (q: LearnedQuestion) => pile(q) === 'settled', 'Agents can object to these but not change them.'],
+  health: ['Health questions', (q: LearnedQuestion) => pile(q) === 'health', 'Nothing to approve here. The answer comes from the client\'s own form, and the agent checks it every time.'],
+  codes: ['Old field codes', (q: LearnedQuestion) => pile(q) === 'codes', 'Saved before the extension could read the real question. They are safe to forget.'],
+  all: ['All', () => true, ''],
+} as const satisfies Record<string, readonly [string, (q: LearnedQuestion) => boolean, string]>;
 type View = keyof typeof VIEWS;
 const PAGE = 25;
 
@@ -70,6 +71,8 @@ function Questions() {
           <input id="find-question" type="search" value={term} autoComplete="off" onChange={(e) => { setTerm(e.target.value); setMax(PAGE); }} />
         </div>
       </div>
+      {VIEWS[view][2] && <p className="muted small">{VIEWS[view][2]}</p>}
+      {view === 'codes' && shown.length > 0 && <ForgetAll list={shown} onForgotten={(keys) => { setList((now) => now!.filter((x) => !keys.includes(x.key))); setSaid(`Forgot ${keys.length}.`); }} />}
       <p className="ok small" role="status">{said}</p>
       {capped && <p className="muted small">Only the most recently changed questions are listed.</p>}
       {shown.length === 0 ? (
@@ -91,12 +94,38 @@ function Questions() {
   );
 }
 
+function ForgetAll({ list, onForgotten }: { list: LearnedQuestion[]; onForgotten: (keys: string[]) => void }) {
+  const [step, setStep] = useState<'idle' | 'sure' | 'busy'>('idle');
+  const [error, setError] = useState<string | null>(null);
+  async function run() {
+    setStep('busy');
+    setError(null);
+    const gone: string[] = [];
+    try {
+      for (const q of list) { await forgetLearned(q.key); gone.push(q.key); }
+    } catch (err) { setError(message(err)); }
+    setStep('idle');
+    if (gone.length > 0) onForgotten(gone);
+  }
+  return (
+    <div className="pair center-y">
+      {step === 'idle'
+        ? <button type="button" className="btn" onClick={() => setStep('sure')}>Forget all {list.length} shown</button>
+        : <><span className="small">Forget {list.length} old codes for every agent?</span>
+          <button type="button" className="link danger" disabled={step === 'busy'} onClick={run}>Forget them</button>
+          <button type="button" className="link" disabled={step === 'busy'} onClick={() => setStep('idle')}>Keep them</button></>}
+      {error && <p className="error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
 const period = (h: HealthMeaning) => (h.period === 'months' ? `in the last ${h.months} months` : h.period === 'current' ? 'now' : h.period === 'ever' ? 'ever' : 'time period unclear');
 
 function state(q: LearnedQuestion): [string, string] {
   if (q.disputed) return ['amber', 'Disagreement'];
   if (q.byAdmin) return ['dark', 'Settled by an admin'];
   if (q.status === 'confirmed') return ['level', 'Confirmed by an agent'];
+  if (q.topic === 'health') return ['neutral', q.health ? 'Read by the AI' : 'AI could not read it'];
   return ['neutral', q.topic === 'other' ? 'AI found no match' : 'AI suggestion'];
 }
 
@@ -120,7 +149,8 @@ function Row({ q, onSettled, onForgotten }: { q: LearnedQuestion; onSettled: (q:
       setBusy(false);
     }
   }
-  const options = (ours: boolean) => TOPICS.filter((t) => isKey(t) === ours).map((t) => <option key={t} value={t}>{topicLabel(t)}</option>);
+  // A health question can never be tied to a detail such as the client's name.
+  const options = (ours: boolean) => TOPICS.filter((t) => isFilled(t) === ours && !(health && isKey(t))).map((t) => <option key={t} value={t}>{topicLabel(t)}</option>);
 
   return (
     <li>
@@ -137,7 +167,7 @@ function Row({ q, onSettled, onForgotten }: { q: LearnedQuestion; onSettled: (q:
         <div className="field">
           <label htmlFor={`topic-${q.key}`}>It asks for</label>
           <select id={`topic-${q.key}`} value={topic} disabled={busy} onChange={(e) => setTopic(e.target.value as Topic)}>
-            {!health && <optgroup label="Filled for the agent">{options(true)}</optgroup>}
+            <optgroup label="Filled for the agent">{options(true)}</optgroup>
             <optgroup label="Left to the agent">{options(false)}</optgroup>
           </select>
         </div>

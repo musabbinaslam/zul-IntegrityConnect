@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Practice form 6: several pages (practice, not a real carrier)</title>
+    <style>
+      body { font: 15px/1.5 system-ui, sans-serif; max-width: 760px; margin: 32px auto; padding: 0 16px; color: #1b1b1b; }
+      .note { background: #fff4d6; padding: 10px 14px; border-radius: 6px; }
+      h2 { margin: 28px 0 8px; font-size: 18px; border-bottom: 1px solid #c9c9c9; }
+      .q { margin: 12px 0; } .q > div:first-child, .q > label:first-child { display: block; margin-bottom: 4px; }
+      input:not([type="radio"]):not([type="checkbox"]), select { min-height: 34px; padding: 0 8px; font: inherit; }
+      table { border-collapse: collapse; } td, th { padding: 6px 10px 6px 0; text-align: left; vertical-align: top; }
+      .drop { min-width: 220px; min-height: 34px; text-align: left; background: #fff; border: 1px solid #888; border-radius: 4px; font: inherit; padding: 0 10px; }
+      [role="listbox"] { list-style: none; margin: 0; padding: 4px; border: 1px solid #888; width: 220px; } [role="option"] { padding: 4px 8px; cursor: pointer; }
+      button { font: inherit; }
+    </style>
+  </head>
+  <body>
+    <h1>Practice form 6: several pages</h1>
+    <p class="note">Made up. Use made-up clients only. Click <strong>Fill this application</strong> once on step 1, then press Next yourself. Steps 1 and 2 are separate page loads; steps 3 and 4 change without loading. <a href="practice.html">All practice forms</a></p>
+    <form onsubmit="return false">
+      <section data-step="1">
+        <h2>Step 1: Proposed insured</h2>
+        <div class="q"><label for="first">First name</label><input id="first" name="first" /></div><div class="q"><label for="last">Last name</label><input id="last" name="last" /></div><div class="q"><label for="email">Email</label><input id="email" name="email" /></div>
+        <p><a href="?step=2" id="to2">Next</a></p>
+      </section>
+      <section data-step="2" hidden>
+        <h2>Step 2: Lifestyle</h2>
+        <div class="q" role="radiogroup" aria-label="In the past 7 years, have you used narcotics, heroin, cocaine, or any habit forming drugs (other than marijuana), except as prescribed by a member of the medical profession?"><div>In the past 7 years, have you used narcotics, heroin, cocaine, or any habit forming drugs (other than marijuana), except as prescribed by a member of the medical profession?</div><label><input type="radio" name="drugs6" value="1" /> Yes</label> <label><input type="radio" name="drugs6" value="0" /> No</label></div><div class="q" role="radiogroup" aria-label="In the past 5 years, have you attempted suicide?"><div>In the past 5 years, have you attempted suicide?</div><label><input type="radio" name="suicide6" value="1" /> Yes</label> <label><input type="radio" name="suicide6" value="0" /> No</label></div>
+        <p><a href="?step=1" id="to1">Back</a> <a href="?step=3" id="to3">Next</a></p>
+      </section>
+      <section data-step="3" hidden>
+        <h2>Step 3: Contact</h2>
+        <div class="q"><label for="phone">Phone number</label><input id="phone" name="phone" /></div><div class="q"><label for="zip">ZIP code</label><input id="zip" name="zip" /></div><div class="q"><label for="shoe">Favourite colour of the applicant</label><input id="shoe" name="shoe" /></div>
+        <p><button type="button" id="to4">Next</button></p>
+      </section>
+      <section data-step="4" hidden>
+        <h2>Step 4: Health</h2>
+        <div class="q" role="radiogroup" aria-label="In the past 12 months, have you been hospitalized more than 2 times (excluding childbirth)?"><div>In the past 12 months, have you been hospitalized more than 2 times (excluding childbirth)?</div><label><input type="radio" name="hosp6" value="1" /> Yes</label> <label><input type="radio" name="hosp6" value="0" /> No</label></div><div class="q"><label for="ssn6">Social Security Number</label><input id="ssn6" name="ssn6" /></div>
+        <p><button type="button" id="back3">Back</button> <button type="submit" id="submit">Submit</button></p>
+      </section>
+    </form>
+    <script>
+      const show = (n) => document.querySelectorAll('[data-step]').forEach((s) => { s.hidden = s.dataset.step !== String(n); });
+      show(Number(new URLSearchParams(location.search).get('step')) || 1);
+      document.getElementById('to4').addEventListener('click', () => show(4));
+      document.getElementById('back3').addEventListener('click', () => show(3));
+      document.getElementById('submit').addEventListener('click', () => { document.title = 'SUBMITTED'; });
+    </script>
+  </body>
+</html>

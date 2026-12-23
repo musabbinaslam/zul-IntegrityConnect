@@ -28,12 +28,19 @@ interface Registry {
   items: Map<string, HTMLElement[]>;
   /** Everything seen, so an answer can still be changed after it is filled. */
   kept: Map<string, HTMLElement[]>;
+  /** Every field that was on the page at the last look, answered or not. */
+  looked: WeakSet<Element>;
+  /** Tells this loaded page from the next one. */
+  doc: string;
 }
 const root = globalThis as unknown as { __quoteRegistry?: Registry };
-export const registry: Registry = (root.__quoteRegistry ??= { next: 1, ids: new WeakMap(), items: new Map(), kept: new Map() });
+export const registry: Registry = (root.__quoteRegistry ??= { next: 1, ids: new WeakMap(), items: new Map(), kept: new Map(), looked: new WeakSet(), doc: Math.random().toString(36).slice(2) });
 
 const MAX = 1000;
-const FIELDS = `input:not([type="hidden"]), select, textarea, ${CUSTOM}`;
+/** The questions seen so far that are on screen. A styled button's real field is often hidden, so its box counts too. */
+export const onScreen = () => [...registry.kept].filter(([, [el]]) => el?.isConnected && (visible(el) || Boolean(el.parentElement && visible(el.parentElement)))).map(([id]) => id);
+
+export const FIELDS = `input:not([type="hidden"]), select, textarea, ${CUSTOM}`;
 const HEADINGS = 'h1, h2, h3, h4, h5, h6, [role="heading"], legend';
 // Some pages hide the name of an arrow picture inside the label.
 const clean = (text: string | null | undefined) => (text ?? '').replace(/\b(caret|chevron|arrow)[ -](down|up|right)( icon)?\b/gi, ' ').replace(/\s+/g, ' ').trim();
@@ -233,6 +240,7 @@ export function scanPage(client: Handoff): Scanned[] {
   const seen = new Map<string, number>();
   const found: Scanned[] = [];
   registry.items.clear();
+  for (const el of document.querySelectorAll<HTMLElement>(FIELDS)) if (visible(el)) registry.looked.add(el);
   shown = null;
 
   const add = (els: HTMLElement[], own: string, optionLabels: Element[], kind: 'text' | 'choice', options: string[], naming: string, type: string, autocomplete = '', answered = false, multi = false) => {

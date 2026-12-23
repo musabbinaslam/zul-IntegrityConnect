@@ -241,7 +241,7 @@ export function Plans({ draft, result, onEdit, onRequote, notice, onApply }: {
         {applied && (
           <p className={applied.extension ? 'notice good' : 'notice'}>
             {applied.extension
-              ? `${name || 'This client'} is ready in the autofill extension. ${applied.plan.portalUrl ? `${applied.plan.carrier}'s agent site opened in a new tab: sign in` : `Open ${applied.plan.carrier}'s agent site, sign in`}, go to the application page, then click the Quote Autofill icon and choose "Fill this page".`
+              ? `${name || 'This client'} is ready in the autofill extension. ${applied.plan.portalUrl ? `${applied.plan.carrier}'s agent site opened in a new tab: sign in` : `Open ${applied.plan.carrier}'s agent site, sign in`}, go to the application page, then click the Quote Autofill icon and choose "Fill this application".`
               : `The autofill extension was not found in this browser, so nothing will be filled in for you.${applied.plan.portalUrl ? ` ${applied.plan.carrier}'s agent site opened in a new tab.` : ''} Install the extension, reload this page and click Apply again.`}
             {applied.tracked && ` ${applied.tracked}`}
             {applied.extension && missing.length > 0 && ` Still empty on your form, so you would type them yourself: ${missing.join(', ')}. To have them filled, add them under Edit answers, see plans and click Apply again.`}

@@ -81,7 +81,7 @@ Each form has one link, `/f/{token}`, that can be sent to any number of clients.
 
 ## Autofill extension
 
-The `extension/` folder is a Chrome and Edge extension. When the agent clicks **Apply** on a plan, the platform hands the client's basic details to the extension. On the carrier's application page the agent clicks the extension icon and **Fill this page**.
+The `extension/` folder is a Chrome and Edge extension. When the agent clicks **Apply** on a plan, the platform hands the client's basic details to the extension. On the carrier's application page the agent clicks the extension icon and **Fill this application** once. Each next page is then filled as they reach it.
 
 Build it:
 
@@ -103,7 +103,9 @@ How it behaves:
 - It fills first and the agent checks after. Known fields get a blue outline. Best readings get an amber one and are listed under **Check**, with **Change** beside each and **The rest are right** below.
 - It only fills empty fields, never submits, and lists what it filled, what to check and what it left alone, with the reason. An answer missing from the form is left blank, never guessed.
 - It never touches Social Security numbers, bank or card details, signatures, sign-ins, authorisations or the producer's own statements. For a producer question about existing insurance it shows what the client said and the agent picks the answer. These questions are recognised in code and are not sent to the server or the AI.
-- It can only read a carrier page at the moment the agent clicks **Fill this page** on that tab. It has no standing access to any carrier site and never sees carrier logins.
+- One click on **Fill this application** covers that tab on that carrier's site only. Pages after it are filled when they load or when new questions appear. It ends when the agent presses **Stop**, closes the tab, leaves the site, changes client, or after two hours. It has no standing access to any carrier site and never sees carrier logins.
+- A note on the page and the number on the icon say how many answers still need checking. **Show next** goes to the next one. Answers left unchecked on earlier pages stay listed in the popup. It never presses Next or Submit.
+- A field the agent empties stays empty, also when they come back to that page.
 - The client is held in memory only, for at most two hours, and is wiped when the browser closes or the agent clicks **Clear this client**. A new client replaces the old one, and one that cannot be read clears it.
 - A quote made by age has no date of birth, so that is left for the agent. The tobacco answer covers the last 12 months, so a question about another period is left too unless that answer settles it.
 
@@ -146,7 +148,7 @@ The AI has one job, and code holds it to that:
 
 **Admin** in the top bar is for your own team. List their emails in `ADMIN_EMAILS` in `.env` and restart; nobody can be made an admin from inside the app. Each of them must prove the email is theirs once, by using "Forgot password" and the link it sends. In local mode Admin is always open, because only this computer can reach it.
 
-- **Learned questions**: what each carrier question was taken to mean. Disagreements between agents come first, then what the AI suggested. **Settle for all agents** fixes the meaning; an agent who disagrees later is listed for review and changes nothing. **Forget** makes it count as new. For a health question you can also stop its reading from being matched to other questions.
+- **Learned questions**: what each carrier question was taken to mean. **Needs review** holds disagreements between agents first, then what the AI suggested. Health questions have their own list and need no approval, because their answers come from the client's form and are checked by the agent every time. **Old field codes** can be forgotten in one go. **Settle for all agents** fixes the meaning; an agent who disagrees later is listed for review and changes nothing. **Forget** makes it count as new. For a health question you can also stop its reading from being matched to other questions.
 - **AI use and limits**: calls, tokens and failures by day, CSG requests used, a daily limit, and a switch to pause the AI. Counts are kept in `aiUsage` and `config/ai` in Firestore, or `.cache/ai.json` in local mode.
 
 ### Practice forms
