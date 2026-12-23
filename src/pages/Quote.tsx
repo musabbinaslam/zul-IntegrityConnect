@@ -41,10 +41,10 @@ export function Quote() {
     );
   }
 
-  async function save(quote: LastQuote | null): Promise<Saved> {
-    if (!clientName(draft!)) return 'no-name';
+  async function save(quote: LastQuote | null, answers = draft!): Promise<Saved> {
+    if (!clientName(answers)) return 'no-name';
     try {
-      const record = await saveClient(clientId, { data: toClientData(draft!), lastQuote: quote });
+      const record = await saveClient(clientId, { data: toClientData(answers), lastQuote: quote });
       setClientId(record.id);
       setLastQuote(record.lastQuote);
       return 'saved';
@@ -53,29 +53,44 @@ export function Quote() {
     }
   }
 
+  async function quote(answers: Draft) {
+    const quotes = await getQuotes(toInput(answers));
+    const lowest = quotes.eligible[0];
+    // Sample results are never recorded as a real quote.
+    const summary: LastQuote | null = quotes.sample
+      ? lastQuote
+      : {
+          at: new Date().toISOString(),
+          eligible: quotes.eligible.length,
+          lowestMonthly: lowest?.prices.month ?? null,
+          lowestPlan: lowest ? `${lowest.carrier} ${lowest.name}` : null,
+        };
+    setSaved(await save(summary, answers));
+    setDraft(answers);
+    setResult(quotes);
+  }
+
   async function seePlans() {
     setBusy('quote');
     setError(null);
     setNote(null);
     try {
-      const quotes = await getQuotes(toInput(draft!));
-      const lowest = quotes.eligible[0];
-      // Sample results are never recorded as a real quote.
-      const summary: LastQuote | null = quotes.sample
-        ? lastQuote
-        : {
-            at: new Date().toISOString(),
-            eligible: quotes.eligible.length,
-            lowestMonthly: lowest?.prices.month ?? null,
-            lowestPlan: lowest ? `${lowest.carrier} ${lowest.name}` : null,
-          };
-      setSaved(await save(summary));
-      setResult(quotes);
+      await quote(draft!);
       window.scrollTo(0, 0);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Try again.');
     } finally {
       setBusy(null);
+    }
+  }
+
+  /** New prices for a changed amount, from the plans page. Resolves to what went wrong, or null. */
+  async function requote(answers: Draft): Promise<string | null> {
+    try {
+      await quote(answers);
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : 'Something went wrong. Try again.';
     }
   }
 
@@ -117,6 +132,7 @@ export function Quote() {
         draft={draft}
         result={result}
         onEdit={() => setResult(null)}
+        onRequote={requote}
         notice={
           saved === 'saved'
             ? null
