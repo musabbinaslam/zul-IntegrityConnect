@@ -537,3 +537,13 @@ table.funnel tr:hover { background: none; }
   .health-item > fieldset.plain { display: block; }
   .health-item > fieldset.plain .seg { float: right; }
 }
+.combo { position: relative; }
+.combo input { width: 100%; }
+.combo-list { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; right: 0; margin: 0; padding: 4px; max-height: 300px; overflow: auto; list-style: none; background: #fff; border: 1px solid var(--ink); }
+.combo-list li { padding: 10px 12px; cursor: pointer; }
+.combo-list li[role="option"]:hover, .combo-list li.on { background: #e3f1ea; }
+.public-block { display: flex; flex-direction: column; gap: 16px; padding-top: 20px; border-top: 1px solid var(--line); min-width: 0; }
+.public-block h2 { margin: 0; }
+.public-block fieldset.condition { margin: 0; min-width: 0; }
+.health-item fieldset.which { display: block; }
+.health-item fieldset.which legend { float: none; width: auto; padding: 0; margin-bottom: 8px; }

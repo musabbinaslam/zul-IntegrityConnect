@@ -51,7 +51,7 @@ const RULES: [Key, RegExp, RegExp?][] = [
   ['heightTotal', /\bheight\b/],
   ['weight', /\b(weight|lbs|pounds)\b/],
   ['coverage', /\b(face amount|face value|coverage amount|benefit amount|death benefit|amount of insurance|amount of coverage|insurance amount|(desired|requested) (coverage|insurance|amount|benefit)|(coverage|insurance) (desired|requested|applied for)|how much (coverage|insurance)|face)\b/,
-    /\b(existing|replac\w*|other|current|currently|in force|pending|type|rider|accidental|child\w*)\b/],
+    /\b(existing|replac\w*|other|current|currently|in force|pending|type|rider|accidental|child\w*|policy provide)\b/],
   ['product', /^(select (a |your )?)?(product|plan)( name)?( product| plan)?$/],
   ['state', /\bstate\b/, /\b(birth|born|licen\w*|issued|drivers?|united)\b/],
   ['fullName', /\b(full name|insured name|applicant name|name of (proposed )?insured)\b|^(proposed )?(insured|applicant)? ?name$/, /\b(middle|maiden|plan|product)\b/],
@@ -89,12 +89,30 @@ export const STATE_NAMES: Record<string, string> = {
   VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming',
 };
 
-/** True when what we know (tobacco in the last 12 months) really answers the question as worded. */
-export function tobaccoFits(c: Handoff, periods: number[], text: string): boolean {
-  const ever = /\b(ever|never)\b/.test(norm(text));
-  const months = ever ? Infinity : periods.length ? Math.max(...periods) : 12;
-  // "Yes in the last year" is also yes for a longer period; "no in the last year" is also no for a shorter one.
-  return c.tobacco ? months >= 12 : months <= 12;
+/** How long ago tobacco was last used, in months: at least the first number, at most the second. */
+function lastTobacco(c: Handoff): [number, number] | null {
+  if (c.tobacco) return [0, 12];
+  const last = c.details?.lastTobacco;
+  return last === '24' ? [12, 24] : last === '36' ? [24, 36] : last === 'over' ? [36, Infinity] : null;
+}
+
+/** Whether the client used tobacco within the period the question asks about, or null when we cannot tell. */
+export function usedTobacco(c: Handoff, periods: number[], text: string): boolean | null {
+  const months = /\b(ever|never)\b/.test(norm(text)) ? Infinity : periods.length ? Math.max(...periods) : 12;
+  if (!c.tobacco && (months <= 12 || c.details?.lastTobacco === 'never')) return false;
+  const last = lastTobacco(c);
+  return !last ? null : last[1] <= months ? true : last[0] >= months ? false : null;
+}
+export const tobaccoFits = (c: Handoff, periods: number[], text: string) => usedTobacco(c, periods, text) !== null;
+
+/** "13-24 months", "Over 36 months" or "I have never used" as a stretch of time. */
+function timeChoice(text: string): [number, number] | null {
+  const t = norm(text);
+  if (/\b(never|none)\b/.test(t)) return [Infinity, Infinity];
+  const n = [...t.matchAll(/\b(\d+)\b/g)].map((x) => Number(x[1]) * (/\byears?\b/.test(t) ? 12 : 1));
+  if (!n.length || !/\b(months?|years?)\b/.test(t)) return null;
+  if (n.length === 2) return [n[0] % 12 === 1 ? n[0] - 1 : n[0], n[1]];
+  return /\b(over|more than|greater|longer)\b/.test(t) ? [n[0], Infinity] : /\b(within|past|last|less than|under|up to)\b/.test(t) ? [0, n[0]] : null;
 }
 
 export function ageOn(dob: string, today = new Date()): number {
@@ -190,6 +208,14 @@ function pickProduct(c: Handoff, options: { value: string; text: string }[]): nu
 /** Index of the option that matches, or -1. Only exact matches count: a wrong pick is worse than a blank. */
 export function pickOption(key: Key, c: Handoff, options: { value: string; text: string }[], today = new Date()): number {
   if (key === 'product') return pickProduct(c, options);
+  if (key === 'tobacco') {
+    const times = options.map((o) => timeChoice(o.text));
+    if (times.filter((t) => t && t[0] !== Infinity).length >= 2) {
+      const last = c.details?.lastTobacco === 'never' && !c.tobacco ? [Infinity, Infinity] : lastTobacco(c);
+      const fits = times.flatMap((t, i) => (t && last && t[0] <= last[0] && t[1] >= last[1] && (last[0] === Infinity) === (t[0] === Infinity) ? [i] : []));
+      return fits.length === 1 ? fits[0] : -1;
+    }
+  }
   for (const wanted of candidates(key, c, today).map(loose)) {
     const index = options.findIndex((o) => loose(o.text) === wanted || loose(o.value) === wanted);
     if (index !== -1) return index;

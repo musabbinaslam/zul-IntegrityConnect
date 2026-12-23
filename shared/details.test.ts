@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { detailAnswer, detailTopic, emptyDetails, emptyPerson, isAnswer, missingDetails, parseDetails, type Asked, type ClientDetails } from './details.ts';
-import { healthAnswer, groupOf, emptyEntry, type HealthHistory } from './health.ts';
+import { detailAnswer, detailTopic, emptyDetails, emptyPerson, isAnswer, missingDetails, parseDetails, replaces, emptyPolicy, type Asked, type ClientDetails } from './details.ts';
+import { HEALTH_GROUPS, LIFE_GROUPS, conditionsIn, emptyEntry, groupOf, healthAnswer, lifeAnswer, tickList, type HealthHistory } from './health.ts';
 import type { HealthMeaning, Topic } from './questions.ts';
 import type { Handoff } from './types.ts';
 
@@ -84,7 +84,7 @@ describe('checking details', () => {
       expect(parseDetails(bad)).toBeNull();
     }
   });
-  it('says what is missing', () => expect(missingDetails(emptyDetails)).toHaveLength(15));
+  it('says what is missing', () => expect(missingDetails(emptyDetails)).toHaveLength(18));
 });
 
 describe('health answers', () => {
@@ -126,5 +126,69 @@ describe('health answers', () => {
   });
   it('sorts conditions', () => {
     expect(['Lung cancer', 'TIA', 'Cerebrovascular disease', 'COPD', 'Diabetes Type 2', 'gout'].map(groupOf)).toEqual(['cancer', 'stroke', 'stroke', 'lung', 'diabetes', null]);
+  });
+});
+
+describe('policies already held', () => {
+  const held = { ...emptyPolicy, company: 'New York Life', number: 'NY-2', amount: '$10,000', kind: 'business', status: 'pending', replacing: 'yes' } as const;
+  it.each<[string, string[], string, Topic | null]>([
+    ['What is the name of the insurance company?', [], 'Follow up to existing insurance: POLICY 1', 'existingCompany'],
+    ['Existing or pending?', ['Existing', 'Pending'], 'POLICY 1', 'existingStatus'],
+    ['How much coverage (also known as face amount) does the policy provide?', [], 'POLICY 1', 'existingAmount'],
+    ['Will the life insurance applied for be replacing this coverage?', YN, 'POLICY 1', 'existingReplaced'],
+    ['Total amount of pending life insurance that will become active?', [], 'POLICY 2', 'pendingAmount'],
+    ["What is the owner's name?", [], 'Follow up to unowned policies', 'unownedOwner'],
+    ['What is the name of the insurance company?', [], 'Follow up to unowned policies', 'unownedCompany'],
+  ])('%s (%s)', (label, options, section, topic) => expect(detailTopic(q(label, options, section))).toBe(topic));
+  it('works out the replacement answer from the policies, so they always agree', () => {
+    expect(replaces({ ...emptyDetails, existing: 'yes', replace: 'no', policies: [held] })).toBe('yes');
+    expect(replaces({ ...emptyDetails, existing: 'yes', policies: [{ ...held, replacing: 'no' }] })).toBe('no');
+    expect(replaces({ ...emptyDetails, existing: 'yes', policies: [{ ...held, replacing: '' }] })).toBe('');
+  });
+  it('adds up only what is pending, and only when every amount is known', () => {
+    const total = q('Total amount of pending life insurance that will become active?');
+    expect(answer('pendingAmount', total, { pending: 'yes', policies: [held, { ...held, status: 'existing' }] })).toBe('10000');
+    expect(answer('pendingAmount', total, { pending: 'yes', policies: [held, { ...held, amount: '' }] })).toBeNull();
+  });
+});
+
+describe('"select all that apply" lists', () => {
+  const today = new Date('2026-12-23T12:00');
+  const no = { ...emptyEntry, had: 'no' as const };
+  const clear: HealthHistory = Object.fromEntries([...HEALTH_GROUPS, ...LIFE_GROUPS].map((g) => [g.id, no]));
+  const TEN = 'In the past 10 years, have you been diagnosed or treated for:';
+  const HEART = ['Heart attack', 'Cardiac surgery (examples may include pacemaker, stent, valve, bypass, angioplasty)', 'Stroke', 'None of the above'];
+  it('ticks None only when every choice is a No', () => {
+    expect(tickList(TEN, HEART, clear, today)).toMatchObject({ tick: [3], unsure: [] });
+    expect(tickList(TEN, HEART, { ...clear, stroke: emptyEntry }, today)).toMatchObject({ tick: [], unsure: ['Stroke'] });
+    expect(tickList(TEN, ['Heart attack', 'Something we never ask', 'None of the above'], clear, today).tick).toEqual([]);
+  });
+  it('ticks what the dates settle and names the rest', () => {
+    const one: HealthHistory = { ...clear, heart: { had: 'yes', what: 'Heart attack', diagnosed: '2020-01', treated: '2020-03', current: 'no' } };
+    expect(tickList(TEN, HEART, one, today)).toMatchObject({ tick: [0], unsure: [] });
+    expect(tickList('In the past 5 years, have you been diagnosed or treated for:', HEART, one, today).tick).toEqual([3]);
+  });
+  it('honours what a choice leaves out', () => {
+    const skin: HealthHistory = { ...clear, cancer: { had: 'yes', what: 'Basal cell skin cancer', diagnosed: '2025-01', treated: '2025-02', current: 'no' } };
+    const ask = (choice: string) => tickList('Have you ever been diagnosed with:', [choice, 'None of the above'], skin, today);
+    expect(ask('Cancer, excluding basal cell carcinoma').tick).toEqual([1]);
+    expect(ask('Cancer').tick).toEqual([0]);
+  });
+  it('does not take a heart valve problem for heart surgery', () => {
+    const valve = (what: string): HealthHistory => ({ ...clear, heart: { had: 'yes', what, diagnosed: '2024-01', treated: '2024-02', current: 'no' } });
+    expect(tickList(TEN, HEART, valve('Heart valve problem'), today).tick).toEqual([3]);
+    expect(tickList(TEN, HEART, valve('Valve replacement'), today).tick).toEqual([1]);
+  });
+  it('reads the choices themselves', () => {
+    expect(conditionsIn('Seizures or epilepsy, excluding febrile seizure (a seizure due to fever)')).toEqual({ conditions: ['seizures', 'epilepsy'], exceptions: ['febrile seizure'] });
+    expect(conditionsIn('Zellweger spectrum condition')).toBeNull();
+  });
+  it('answers driving and felony questions from their dates', () => {
+    const DUI = 'In the past 2 years, have you been convicted of reckless driving or driving while impaired (DWI/OWI/DUI)?';
+    const dui = (when: string): HealthHistory => ({ ...clear, driving: { had: 'yes', what: '', diagnosed: when, treated: when, current: 'no' } });
+    expect(lifeAnswer(DUI, clear, today)?.answer).toBe('No');
+    expect(lifeAnswer(DUI, dui('2026-01'), today)?.answer).toBe('Yes');
+    expect(lifeAnswer(DUI, dui('2019-01'), today)?.answer).toBe('No');
+    expect(lifeAnswer(DUI, dui(''), today)).toBeNull();
   });
 });

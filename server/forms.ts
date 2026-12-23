@@ -2,6 +2,8 @@
 import type {
   BuildAnswer, ClientData, CustomType, FormDef, FormField, Intake, StandardKey, Submission,
 } from '../shared/types.ts';
+import { DETAIL_BLOCKS, emptyDetails, missingIn, parseDetails, type ClientDetails, type DetailBlock } from '../shared/details.ts';
+import { LIFE_GROUPS } from '../shared/health.ts';
 import { parseConditions } from './clients.ts';
 
 export const STANDARD_LABELS: Record<StandardKey, string> = {
@@ -15,7 +17,18 @@ export const STANDARD_LABELS: Record<StandardKey, string> = {
   build: 'Height and weight',
   conditions: 'Do you have any health conditions?',
 };
+/** Blocks of questions the carrier's application asks. They do not change the quote. */
+export const BLOCK_LABELS: Record<DetailBlock, string> = {
+  contact: 'Your contact details and birthplace',
+  beneficiaries: 'Who should receive the money?',
+  insurance: 'Life insurance you already have',
+  payment: 'Payment day and extra benefits',
+  lifestyle: 'Work and lifestyle',
+  history: 'Your health history',
+};
 const STANDARD_KEYS = Object.keys(STANDARD_LABELS) as StandardKey[];
+const BLOCK_KEYS = Object.keys(BLOCK_LABELS) as DetailBlock[];
+const isBlock = (key: string): key is DetailBlock => (BLOCK_KEYS as string[]).includes(key);
 const CUSTOM_TYPES: CustomType[] = ['text', 'yesno', 'dropdown', 'date'];
 /** Every form keeps these so a submission can always be saved as a client. */
 const ALWAYS: StandardKey[] = ['firstName', 'lastName'];
@@ -23,12 +36,11 @@ const ALWAYS: StandardKey[] = ['firstName', 'lastName'];
 export function defaultForm(): FormDef {
   return {
     name: 'Final expense intake',
-    fields: STANDARD_KEYS.map((key) => ({
-      id: key,
-      key,
-      label: STANDARD_LABELS[key],
-      required: key !== 'conditions',
-    })),
+    fields: [
+      ...STANDARD_KEYS.map((key) => ({ id: key, key, label: STANDARD_LABELS[key], required: key !== 'conditions' })),
+      // Optional to start with: a client who does not have a policy number to hand can still send the form.
+      ...BLOCK_KEYS.map((key) => ({ id: key, key, label: BLOCK_LABELS[key], required: false })),
+    ],
   };
 }
 
@@ -60,10 +72,10 @@ export function parseFormBody(body: unknown): FormDef | string {
       }
       out.push(field);
     } else {
-      if (!STANDARD_KEYS.includes(f.key as StandardKey) || keys.has(f.key as string)) return `"${label}" is not a valid field.`;
+      if (!([...STANDARD_KEYS, ...BLOCK_KEYS] as string[]).includes(f.key as string) || keys.has(f.key as string)) return `"${label}" is not a valid field.`;
       keys.add(f.key as string);
-      const key = f.key as StandardKey;
-      out.push({ id: f.id, key, label, required: ALWAYS.includes(key) || f.required === true });
+      const key = f.key as StandardKey | DetailBlock;
+      out.push({ id: f.id, key, label, required: (ALWAYS as string[]).includes(key) || f.required === true });
     }
   }
   for (const key of ALWAYS) if (!keys.has(key)) return 'First name and last name must stay on the form.';
@@ -73,6 +85,18 @@ export function parseFormBody(body: unknown): FormDef | string {
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const validDate = (v: string) => DATE.test(v) && !Number.isNaN(Date.parse(v));
 const inRange = (v: string, min: number, max: number) => /^\d{1,6}$/.test(v) && Number(v) >= min && Number(v) <= max;
+
+/** Adds one block's answers to the ones before it. Anything that does not belong to the block is dropped. */
+function takeBlock(block: DetailBlock, raw: Record<string, unknown> = {}, before: ClientDetails | null): ClientDetails | null {
+  const all = before ?? emptyDetails;
+  const own = Object.fromEntries(DETAIL_BLOCKS[block].filter((key) => raw[key] !== undefined).map((key) => [key, raw[key]]));
+  if (own.health) {
+    const life = new Set<string>(LIFE_GROUPS.map((g) => g.id));
+    const answers = Object.entries(own.health as object).filter(([id]) => life.has(id) === (block === 'lifestyle'));
+    own.health = { ...all.health, ...Object.fromEntries(answers) };
+  }
+  return parseDetails({ ...all, ...own });
+}
 
 /** Turns a client's answers into a client record, or says what is wrong. */
 export function parseSubmission(form: FormDef, body: unknown, now = new Date()): { data: ClientData; intake: Intake } | string {
@@ -84,6 +108,8 @@ export function parseSubmission(form: FormDef, body: unknown, now = new Date()):
     coverage: '', feet: '', inches: '', weight: '', conditions: [],
   };
   const extra: Intake['extra'] = [];
+  let details: ClientDetails | null = null;
+  const smokes = form.fields.some((f) => f.key === 'tobacco' && values[f.id] === 'yes');
 
   for (const field of form.fields) {
     const raw = values[field.id];
@@ -97,6 +123,14 @@ export function parseSubmission(form: FormDef, body: unknown, now = new Date()):
       if (!isText(b.feet, 1) || !inRange(b.feet, 3, 7) || !isText(b.inches ?? '', 2) || !inRange(b.inches || '0', 0, 11)) return invalid;
       if (!isText(b.weight, 3) || !inRange(b.weight, 50, 700)) return invalid;
       Object.assign(data, { feet: b.feet, inches: b.inches || '0', weight: b.weight });
+      continue;
+    }
+    if (isBlock(field.key)) {
+      if (raw !== undefined && (typeof raw !== 'object' || raw === null || Array.isArray(raw))) return invalid;
+      const block = takeBlock(field.key, raw as unknown as Record<string, unknown> | undefined, details);
+      if (!block) return invalid;
+      if (field.required && missingIn(field.key, block, smokes).length > 0) return `Finish "${field.label}". Still missing: ${missingIn(field.key, block, smokes).join(', ')}.`;
+      if (raw) details = block;
       continue;
     }
     if (field.key === 'conditions') {
@@ -131,5 +165,6 @@ export function parseSubmission(form: FormDef, body: unknown, now = new Date()):
       }
     }
   }
+  if (details) data.details = details;
   return { data, intake: { formName: form.name, at: now.toISOString(), extra } };
 }

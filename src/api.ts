@@ -84,6 +84,7 @@ export function publicApi(token: string) {
     form: () => request<{ name: string; fields: FormField[] }>(base),
     searchConditions: (term: string, signal?: AbortSignal) =>
       request<Condition[]>(`${base}/conditions?q=${encodeURIComponent(term)}`, { signal }),
+    carriers: () => request<string[]>(`${base}/carriers`),
     getQuestions: (categoryId: number) => request<Question[]>(`${base}/conditions/${categoryId}/questions`),
     submit: (submission: Submission) => request<{ ok: true }>(base, { method: 'POST', body: JSON.stringify(submission) }),
   };

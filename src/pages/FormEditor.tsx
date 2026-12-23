@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { CustomType, FormField, FormRecord, StandardKey } from '../../shared/types.ts';
+import type { DetailBlock } from '../../shared/details.ts';
 import { deleteForm, getForm, saveForm } from '../api.ts';
 import { CopyLink, formLink } from './Forms.tsx';
 import { Choice, Field } from './NewQuote.tsx';
@@ -14,6 +15,14 @@ const STANDARD: [StandardKey, string, string][] = [
   ['build', 'Height and weight', 'Height and weight'],
   ['conditions', 'Health conditions', 'Do you have any health conditions?'],
 ];
+const BLOCKS: [DetailBlock, string, string][] = [
+  ['contact', 'Contact and birthplace', 'Your contact details and birthplace'],
+  ['beneficiaries', 'Beneficiaries', 'Who should receive the money?'],
+  ['insurance', 'Owner and existing insurance', 'Life insurance you already have'],
+  ['payment', 'Payment day and extras', 'Payment day and extra benefits'],
+  ['lifestyle', 'Work and lifestyle', 'Work and lifestyle'],
+  ['history', 'Health history with dates', 'Your health history'],
+];
 const CUSTOM: [CustomType, string][] = [
   ['text', 'Short text'],
   ['yesno', 'Yes or no'],
@@ -24,6 +33,8 @@ const KIND: Record<string, string> = {
   firstName: 'Name', lastName: 'Name', dob: 'Date', state: 'State list', sex: 'Male or female', tobacco: 'Yes or no',
   coverage: 'Amount list', build: 'Feet, inches and pounds', conditions: 'Search with follow-up questions',
   text: 'Short text', yesno: 'Yes or no', dropdown: 'Dropdown', date: 'Date',
+  contact: 'Phone, email, address, birthplace, citizenship', beneficiaries: 'Main and backup, with relationship and share', insurance: 'Owner, existing and pending policies, replacement',
+  payment: 'Day of the month and riders', lifestyle: 'Job, tobacco, drugs, alcohol, driving, felony', history: 'Yes or no, with dates',
 };
 const LOCKED = ['firstName', 'lastName'];
 
@@ -134,6 +145,11 @@ export function FormEditor() {
             </button>
           ))}
           {STANDARD.every(([key]) => used.has(key)) && <p className="small muted">All added.</p>}
+          <p className="small muted">For the carrier's application</p>
+          {BLOCKS.filter(([key]) => !used.has(key)).map(([key, label, question]) => (
+            <button key={key} type="button" className="btn left" onClick={() => add({ id: key, key, label: question, required: false })}>{label}</button>
+          ))}
+          {BLOCKS.every(([key]) => used.has(key)) && <p className="small muted">All added.</p>}
           <p className="small muted">Your own questions</p>
           {CUSTOM.map(([type, label]) => (
             <button key={type} type="button" className="btn left"
@@ -186,6 +202,7 @@ export function FormEditor() {
               <p className="small muted">
                 {current.key === 'custom'
                   ? 'The answer is saved on the client. It does not change the quote.'
+                  : BLOCKS.some(([key]) => key === current.key) ? 'A block of questions. The answers are saved on the client and filled in on the carrier\'s page. They do not change the quote.'
                   : 'The answer goes straight into the quote.'}
               </p>
               {!LOCKED.includes(current.key) && (

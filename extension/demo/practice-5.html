@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Practice form 5: lifestyle, select all that apply and policy details (practice, not a real carrier)</title>
+    <style>
+      body { font: 15px/1.5 system-ui, sans-serif; max-width: 760px; margin: 32px auto; padding: 0 16px; color: #1b1b1b; }
+      .note { background: #fff4d6; padding: 10px 14px; border-radius: 6px; }
+      h2 { margin: 28px 0 8px; font-size: 18px; border-bottom: 1px solid #c9c9c9; }
+      .q { margin: 12px 0; } .q label { display: block; margin-bottom: 4px; }
+      input:not([type="radio"]):not([type="checkbox"]) { min-height: 34px; padding: 0 8px; font: inherit; min-width: 260px; }
+      [role="listbox"] { list-style: none; margin: 0; padding: 4px; border: 1px solid #888; width: 260px; } [role="option"] { padding: 4px 8px; cursor: pointer; }
+      .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .tick { display: block; margin: 6px 0; } x-question, x-choice { display: block; margin: 18px 0; } .pol { border-left: 3px solid #c9c9c9; padding-left: 14px; margin: 14px 0; }
+      .grp { display: inline-flex; margin: 6px 0 18px; } .opt span { display: inline-block; padding: 10px 22px; border: 1px solid #999; } .opt input { position: absolute; opacity: 0; } .opt input:checked + span { background: #0067b1; color: #fff; }
+    </style>
+  </head>
+  <body>
+    <h1>Practice form 5</h1>
+    <p class="note">Made up. Some questions sit inside page components or lists that open while you type, as on real carrier sites. Use made-up clients only. <a href="practice.html">All practice forms</a></p>
+    <form onsubmit="return false">
+      <h2>Client information</h2>
+      <div class="q"><label for="sfx">Suffix</label><input id="sfx" name="sfx" /></div><div class="q"><label for="mob">Mobile number</label><input id="mob" name="mob" type="tel" /></div><div class="q"><label for="apt">Apartment/Unit (optional)</label><input id="apt" name="apt" /></div>
+      <h2>Existing insurance</h2>
+      <div class="block"><p><strong>Do you have any existing or pending life insurance or annuities?</strong></p><div class="grp" role="radiogroup" aria-label="current_ins"><label class="opt"><input type="radio" name="current_ins" value="1" /><span>Yes</span></label><label class="opt"><input type="radio" name="current_ins" value="0" /><span>No</span></label></div></div>
+      <div id="held" hidden>
+        <h3>Follow up to existing insurance</h3><p>Information about the current life insurance coverage.</p>
+        <div class="pol"><p>POLICY 1</p>
+        <div class="q"><label for="co1">What is the name of the insurance company? <span class="sr">Caret Down Icon</span></label><input id="co1" name="co1" role="combobox" aria-expanded="false" autocomplete="off" data-options="American Amicable|Mutual of Omaha|New York Life" /><ul role="listbox" id="co1-list" hidden></ul></div>
+        <div class="q"><label for="ty1">Type of coverage? <span class="sr">Caret Down Icon</span></label><input id="ty1" name="ty1" role="combobox" aria-expanded="false" autocomplete="off" data-options="Personal|Business|Group" /><ul role="listbox" id="ty1-list" hidden></ul></div>
+        <div class="block"><p><strong>Existing or pending?</strong></p><div class="grp" role="radiogroup" aria-label="st1"><label class="opt"><input type="radio" name="st1" value="e" /><span>Existing</span></label><label class="opt"><input type="radio" name="st1" value="p" /><span>Pending</span></label></div></div>
+        <div class="q"><label for="no1">What is the policy number?</label><input id="no1" name="no1" /></div><div class="q"><label for="am1">How much coverage (also known as face amount) does the policy provide?</label><input id="am1" name="am1" /></div>
+        <div class="block"><p><strong>Will the life insurance applied for be replacing this coverage?</strong></p><div class="grp" role="radiogroup" aria-label="rp1"><label class="opt"><input type="radio" name="rp1" value="1" /><span>Yes</span></label><label class="opt"><input type="radio" name="rp1" value="0" /><span>No</span></label></div></div></div><div class="pol"><p>POLICY 2</p>
+        <div class="q"><label for="co2">What is the name of the insurance company? <span class="sr">Caret Down Icon</span></label><input id="co2" name="co2" role="combobox" aria-expanded="false" autocomplete="off" data-options="American Amicable|Mutual of Omaha|New York Life" /><ul role="listbox" id="co2-list" hidden></ul></div>
+        <div class="q"><label for="ty2">Type of coverage? <span class="sr">Caret Down Icon</span></label><input id="ty2" name="ty2" role="combobox" aria-expanded="false" autocomplete="off" data-options="Personal|Business|Group" /><ul role="listbox" id="ty2-list" hidden></ul></div>
+        <div class="block"><p><strong>Existing or pending?</strong></p><div class="grp" role="radiogroup" aria-label="st2"><label class="opt"><input type="radio" name="st2" value="e" /><span>Existing</span></label><label class="opt"><input type="radio" name="st2" value="p" /><span>Pending</span></label></div></div>
+        <div class="q"><label for="no2">What is the policy number?</label><input id="no2" name="no2" /></div><div class="q"><label for="am2">How much coverage (also known as face amount) does the policy provide?</label><input id="am2" name="am2" /></div>
+        <div class="block"><p><strong>Will the life insurance applied for be replacing this coverage?</strong></p><div class="grp" role="radiogroup" aria-label="rp2"><label class="opt"><input type="radio" name="rp2" value="1" /><span>Yes</span></label><label class="opt"><input type="radio" name="rp2" value="0" /><span>No</span></label></div></div></div>
+        <div class="q"><label for="tot">Total amount of pending life insurance that will become active?</label><input id="tot" name="tot" /></div>
+      </div>
+      <div class="block"><p><strong>Are there any life insurance policies on your life that you do not own, including but not limited to any that you have sold or settled?</strong></p><div class="grp" role="radiogroup" aria-label="current_ins_not_owned"><label class="opt"><input type="radio" name="current_ins_not_owned" value="1" /><span>Yes</span></label><label class="opt"><input type="radio" name="current_ins_not_owned" value="0" /><span>No</span></label></div></div>
+      <div id="unowned" hidden><h3>Follow up to unowned policies</h3>
+        <div class="q"><label for="uc">What is the name of the insurance company?</label><input id="uc" name="uc" /></div><div class="q"><label for="uo">What is the owner's name?</label><input id="uo" name="uo" /></div><div class="q"><label for="ua">Total amount of insurance?</label><input id="ua" name="ua" /></div></div>
+      <div class="block"><p><strong>Will the insurance applied for discontinue, replace or change any existing life or annuity coverage?</strong></p><p>Payment for this policy cannot be funded via a 1035 exchange.</p><div class="grp" role="radiogroup" aria-label="repl"><label class="opt"><input type="radio" name="repl" value="1" /><span>Yes</span></label><label class="opt"><input type="radio" name="repl" value="0" /><span>No</span></label></div></div>
+      <div class="block"><p><strong>[To be completed by the Producer] Will the policy applied for discontinue, replace or change any existing life insurance policy or annuity?</strong></p><div class="grp" role="radiogroup" aria-label="repl_agent"><label class="opt"><input type="radio" name="repl_agent" value="1" /><span>Yes</span></label><label class="opt"><input type="radio" name="repl_agent" value="0" /><span>No</span></label></div></div>
+      <h2>Lifestyle</h2>
+      <div class="block"><p><strong>When was the last time you used tobacco or a nicotine product, including e-cigarettes?</strong></p><label class="tick"><input type="radio" name="tob" value="0" /> Within the last 12 months</label><label class="tick"><input type="radio" name="tob" value="1" /> 13-24 months</label><label class="tick"><input type="radio" name="tob" value="2" /> 25-36 months</label><label class="tick"><input type="radio" name="tob" value="3" /> Over 36 months</label><label class="tick"><input type="radio" name="tob" value="4" /> I have never used tobacco or nicotine</label></div>
+      <x-question data-shadow="Are you employed by any of the following businesses: cannabis or marijuana; casino (in a managerial or ownership capacity); virtual currencies or precious metals; or any foreign company involved with oil, gas, coal, nuclear, or armaments?"><div class="grp" role="radiogroup" aria-label="work_type_x"><label class="opt"><input type="radio" name="work_type_x" value="1" /><span>Yes</span></label><label class="opt"><input type="radio" name="work_type_x" value="0" /><span>No</span></label></div></x-question>
+      <div class="q"><label for="occ">Occupation <span class="sr">Caret Down Icon</span></label><input id="occ" name="occ" role="combobox" aria-expanded="false" autocomplete="off" data-options="Retail clerk|Retired person|Roofer" /><ul role="listbox" id="occ-list" hidden></ul></div>
+      <x-choice label="In the past 2 years, have you been convicted of or pleaded no contest to reckless driving or operating a vehicle while impaired (DWI/OWI/DUI)?"><div class="grp" role="radiogroup" aria-label="driving_x"><label class="opt"><input type="radio" name="driving_x" value="1" /><span>Yes</span></label><label class="opt"><input type="radio" name="driving_x" value="0" /><span>No</span></label></div></x-choice>
+      <x-question data-shadow="In the past 10 years, have you been convicted of or pleaded no contest to a felony or do you have such charges currently pending against you?"><div class="grp" role="radiogroup" aria-label="felony_x"><label class="opt"><input type="radio" name="felony_x" value="1" /><span>Yes</span></label><label class="opt"><input type="radio" name="felony_x" value="0" /><span>No</span></label></div></x-question>
+      <x-question data-shadow="In the past 7 years, have you used narcotics, amphetamines, heroin, opiates, cocaine, or any habit forming drugs (other than marijuana), except as prescribed?"><div class="grp" role="radiogroup" aria-label="drug_x"><label class="opt"><input type="radio" name="drug_x" value="1" /><span>Yes</span></label><label class="opt"><input type="radio" name="drug_x" value="0" /><span>No</span></label></div></x-question>
+      <div class="grp" role="radiogroup" aria-label="mystery_code"><label class="opt"><input type="radio" name="mystery_code" value="1" /><span>Yes</span></label><label class="opt"><input type="radio" name="mystery_code" value="0" /><span>No</span></label></div>
+      <h2>Health</h2>
+      <div class="block"><p><strong>Have you ever been diagnosed, treated, tested positive for, or been given medical advice by a member of the medical profession for: (select all that apply)</strong></p><label class="tick"><input type="checkbox" name="ever1" value="0" /> Alzheimer's Disease, dementia, or mental incapacity</label><label class="tick"><input type="checkbox" name="ever1" value="1" /> Amyotrophic Lateral Sclerosis (ALS) or other motor neuron disease</label><label class="tick"><input type="checkbox" name="ever1" value="2" /> Sickle Cell Anemia</label><label class="tick"><input type="checkbox" name="ever1" value="3" /> None of the above</label></div>
+      <div class="block"><p><strong>Are you currently: (select all that apply)</strong></p><label class="tick"><input type="checkbox" name="now1" value="0" /> Bedridden</label><label class="tick"><input type="checkbox" name="now1" value="1" /> Incarcerated or on probation or parole due to a conviction or guilty plea</label><label class="tick"><input type="checkbox" name="now1" value="2" /> Receiving hospice, palliative, home health care, or adult day care services</label><label class="tick"><input type="checkbox" name="now1" value="3" /> None of the above</label></div>
+      <div class="block"><p><strong>In the past 10 years, have you been diagnosed, treated or been given medical advice for: (select all that apply)</strong></p><label class="tick"><input type="checkbox" name="ten1" value="0" /> Cardiac surgery (examples may include pacemaker, stent, valve, bypass, angioplasty)</label><label class="tick"><input type="checkbox" name="ten1" value="1" /> Heart attack</label><label class="tick"><input type="checkbox" name="ten1" value="2" /> Stroke</label><label class="tick"><input type="checkbox" name="ten1" value="3" /> Transient Ischemic Attack (TIA)/mini-stroke</label><label class="tick"><input type="checkbox" name="ten1" value="4" /> None of the above</label></div>
+      <div class="block"><p><strong>In the past 5 years, have you been diagnosed or treated for: (select all that apply)</strong></p><label class="tick"><input type="checkbox" name="five1" value="0" /> Diabetes</label><label class="tick"><input type="checkbox" name="five1" value="1" /> Zellweger spectrum condition</label><label class="tick"><input type="checkbox" name="five1" value="2" /> None of the above</label></div>
+      <button type="submit">Continue</button>
+    </form>
+    <script>
+      const show = (name, id) => document.querySelectorAll(`[name=${name}]`).forEach((r) => r.addEventListener('change', () => { document.getElementById(id).hidden = r.value !== '1'; }));
+      show('current_ins', 'held');
+      show('current_ins_not_owned', 'unowned');
+      // The question is drawn inside the component, out of reach of the normal page.
+      customElements.define('x-question', class extends HTMLElement {
+        connectedCallback() {
+          const p = document.createElement('p');
+          p.style.fontWeight = '700';
+          p.textContent = this.dataset.shadow;
+          this.removeAttribute('data-shadow');
+          this.attachShadow({ mode: 'closed' }).append(p, document.createElement('slot'));
+        }
+      });
+      // "None of the above" and the other choices switch each other off.
+      document.querySelectorAll('input[type=checkbox]').forEach((box) => box.addEventListener('change', () => {
+        const all = [...document.getElementsByName(box.name)];
+        const none = all[all.length - 1];
+        if (box.checked) (box === none ? all.slice(0, -1) : [none]).forEach((b) => { b.checked = false; });
+      }));
+      // A search box that lists its choices once something is typed.
+      document.querySelectorAll('[role=combobox]').forEach((input) => {
+        const list = document.getElementById(input.id + '-list');
+        const options = input.dataset.options.split('|');
+        let chosen = '';
+        const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); };
+        input.addEventListener('input', () => {
+          const found = options.filter((o) => input.value && o.toLowerCase().includes(input.value.toLowerCase()));
+          list.replaceChildren(...found.map((o) => {
+            const li = document.createElement('li');
+            li.setAttribute('role', 'option');
+            li.textContent = o;
+            li.addEventListener('mousedown', (e) => { e.preventDefault(); chosen = o; input.value = o; close(); });
+            return li;
+          }));
+          list.hidden = found.length === 0;
+          input.setAttribute('aria-expanded', String(found.length > 0));
+        });
+        input.addEventListener('blur', () => { close(); if (input.value !== chosen) input.value = chosen; });
+      });
+    </script>
+  </body>
+</html>

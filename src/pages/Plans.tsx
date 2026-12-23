@@ -150,7 +150,7 @@ export function Plans({ draft, result, onEdit, onRequote, notice, onApply }: {
   const [applied, setApplied] = useState<{ plan: Plan; extension: boolean; tracked: string | null } | null>(null);
 
   const application = { ...draft.details, zip: draft.details.zip || draft.zip, health: healthHistory(draft) };
-  const missing = missingDetails(application);
+  const missing = missingDetails(application, draft.tobacco === 'yes');
 
   function apply(plan: Plan) {
     const input = toInput(draft);

@@ -54,7 +54,7 @@ export function NewQuote({ draft, onChange, onSubmit, onSaveDraft, busy, error, 
   }
 
   const presets = COVERAGE_PRESETS[draft.product];
-  const toApply = missingDetails({ ...draft.details, health: healthHistory(draft) }).length;
+  const toApply = missingDetails({ ...draft.details, health: healthHistory(draft) }, draft.tobacco === 'yes').length;
   const customCoverage = !presets.includes(draft.coverage);
 
   return (

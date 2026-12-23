@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ClientData, FormDef } from '../shared/types.ts';
+import { HEALTH_GROUPS } from '../shared/health.ts';
 import { defaultForm, parseFormBody, parseSubmission } from './forms.ts';
 import { allow } from './ratelimit.ts';
 import { MemoryStore } from './store.ts';
@@ -58,6 +59,20 @@ describe('parseSubmission', () => {
         extra: [{ label: 'Best time to call?', value: 'After 5pm' }, { label: 'How did you hear about us?', value: 'Friend' }],
       },
     });
+  });
+  it('saves the application blocks and drops what does not belong to them', () => {
+    const block = (key: 'insurance' | 'lifestyle' | 'history', required = false) => ({ id: key, key, label: key, required });
+    const names = defaultForm().fields.slice(0, 2);
+    const def: FormDef = { name: 'Blocks', fields: [...names, block('insurance'), block('lifestyle'), block('history', true)] };
+    const no = { had: 'no', what: '', diagnosed: '', treated: '', current: '' };
+    const base = { [names[0].id]: 'Ann', [names[1].id]: 'Lee' };
+    const history = { health: Object.fromEntries(HEALTH_GROUPS.map((g) => [g.id, no])) };
+    const sent = parseSubmission(def, { values: { ...base, insurance: { existing: 'no', email: 'x@example.com' }, lifestyle: { health: { felony: no, cancer: { ...no, had: 'yes' } } }, history } });
+    if (typeof sent === 'string') throw new Error(sent);
+    expect(sent.data.details).toMatchObject({ existing: 'no', email: '' });
+    expect(sent.data.details!.health).toMatchObject({ felony: { had: 'no' }, cancer: { had: 'no' } });
+    expect(parseSubmission(def, { values: base })).toMatch(/Finish "history"/);
+    expect(typeof parseSubmission(def, { values: { ...base, insurance: 'nonsense', history } })).toBe('string');
   });
   it('ignores answers to fields that are not on the form', () => {
     const short: FormDef = { name: 'Short', fields: defaultForm().fields.slice(0, 2) };

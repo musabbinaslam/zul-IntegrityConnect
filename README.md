@@ -75,7 +75,7 @@ Both are free and need no key. Only the search words and the ZIP code are sent; 
 
 ## Client forms
 
-A new form starts with every question a quote needs. The agent can reword, reorder, make optional or remove them (first and last name always stay), and add their own questions: short text, yes or no, dropdown, or date. Answers to the agent's own questions are saved on the client but do not change the quote.
+A new form starts with every question a quote needs, then optional blocks for the carrier's application: contact, beneficiaries, existing insurance, payment day, work and lifestyle, and health history. They are the same blocks as **For the application** on the agent's quote form, and an older form can add them in the builder. The agent can reword, reorder, make optional or remove them (first and last name always stay), and add their own questions: short text, yes or no, dropdown, or date. Answers to the agent's own questions are saved on the client but do not change the quote.
 
 Each form has one link, `/f/{token}`, that can be sent to any number of clients. The token is random and cannot be guessed; deleting the form turns the link off. Because the link needs no sign-in, its routes are rate limited per visitor address (10 submissions an hour). If the server sits behind nginx or another proxy, set `TRUST_PROXY=1` in `.env` so the limit sees each visitor's real address instead of the proxy's.
 
@@ -95,7 +95,9 @@ Before using it with the deployed platform, replace `https://your-platform-domai
 
 How it behaves:
 
-- It fills the quote's own details (name, date of birth, age, state, sex, tobacco, height, weight, coverage, product) and what is under **For the application** on the quote form: contact, birthplace, citizenship, beneficiaries, owner, existing insurance, replacement, payment day and health history (`shared/details.ts`).
+- It fills the quote's own details (name, date of birth, age, state, sex, tobacco, height, weight, coverage, product) and what is under **For the application** on the quote form: contact, birthplace, citizenship, beneficiaries, owner, existing and pending policies, policies someone else owns, replacement, payment day, occupation, lifestyle and health history (`shared/details.ts`).
+- "Select all that apply" health lists are ticked from the health history. "None of the above" is ticked only when every choice in the list is a clear No; otherwise the popup names the choices to decide with the client.
+- Whether the new policy replaces another is worked out from the policies listed, so the two answers on the carrier's page agree.
 - It fills first and the agent checks after. Known fields get a blue outline. Best readings get an amber one and are listed under **Check**, with **Change** beside each and **The rest are right** below.
 - It only fills empty fields, never submits, and lists what it filled, what to check and what it left alone, with the reason. An answer missing from the form is left blank, never guessed.
 - It never touches Social Security numbers, bank or card details, signatures, sign-ins, authorisations or the producer's own statements. For a producer question about existing insurance it shows what the client said and the agent picks the answer. These questions are recognised in code and are not sent to the server or the AI.
@@ -149,7 +151,7 @@ The AI has one job, and code holds it to that:
 
 With `npm run dev` running, open `http://localhost:5173/extension/demo/practice.html`. They are made up and send nothing anywhere. No real carrier application has been checked yet. Before using this on one, check that the carrier's terms allow automated filling.
 
-Where a carrier's form needs exact mappings, add them in `extension/src/carriers.ts`; the file explains how. To collect the field names, open the form, open the extension and click **Copy this page's fields**. That copies how each field is named and what choices it offers, never what is typed into it.
+Where a carrier's form needs exact mappings, add them in `extension/src/carriers.ts`; the file explains how. To collect the field names, open the form, open the extension and click **Copy this page's fields**. That copies how each field is named, what choices it offers and the kind of elements around it, never what is typed into it. If the popup shows a code such as `drug_abuse_yes_no` in place of a question, add the question under `questions` in the same file.
 
 ## Checks
 

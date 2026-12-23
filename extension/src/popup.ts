@@ -1,5 +1,5 @@
 import { detailAnswer, detailTopic, isAnswer, isYesNo } from '../../shared/details.ts';
-import { healthAnswer } from '../../shared/health.ts';
+import { healthAnswer, tickList } from '../../shared/health.ts';
 import { TOPICS, isKey, topicLabel, type Matched, type MatchResult, type Topic } from '../../shared/questions.ts';
 import type { Handoff } from '../../shared/types.ts';
 import type { Answered } from './background.ts';
@@ -25,6 +25,7 @@ interface Injected {
   __quoteAutofill(client: Handoff, meanings: Record<string, Key | typeof Leave>, check: string[]): Promise<FillReport>;
   __quoteScan(client: Handoff): Scanned[];
   __quotePut(id: string, values: string[], check: boolean, replace?: boolean): Promise<string>;
+  __quoteTick(id: string, indexes: number[]): string;
   __quoteClear(id: string): void;
   __quoteAlive(ids: string[]): boolean;
 }
@@ -94,6 +95,8 @@ const byRulesOnly = (q: Scanned): Matched =>
 async function match(found: Omit<Row, 'm'>[]): Promise<Row[]> {
   const done: Row[] = [];
   const open = found.filter((r) => {
+    // The choices name the conditions themselves, so nobody has to be asked what the list means.
+    if (r.q.multi && !r.q.blocked) { counts.rule++; done.push({ ...r, m: { id: r.q.id, topic: 'health', status: 'confirmed', source: 'rule' } }); return false; }
     if (r.q.blocked || r.q.manual) done.push({ ...r, m: { id: r.q.id, topic: null, status: r.q.blocked ? 'blocked' : 'unknown', source: 'none' } });
     return !r.q.blocked && !r.q.manual;
   });
@@ -136,6 +139,20 @@ async function put(row: Row, values: string[], check: boolean, replace = false):
 const canSay = (row: Row) => row.q.kind === 'choice' && isYesNo(row.q.options);
 const settledHealth = (row: Row) => (row.m.health && client.details ? healthAnswer(row.m.health, `${row.q.section} ${row.q.label}`, client.details.health) : null);
 
+/** Ticks what the history settles. "None of the above" only when every single choice is a No. */
+async function tickRow(row: Row) {
+  const history = client.details?.health;
+  if (!history) { row.why = 'not filled in on your form'; return; }
+  const { tick, unsure, because } = tickList(`${row.q.section} ${row.q.label}`, row.q.options, history);
+  const names = unsure.map((u) => short(u, 60)).join('; ');
+  if (tick.length === 0) { row.why = `decide these with the client: ${names}`; return; }
+  const [{ result }] = await chrome.scripting.executeScript({
+    target: target(row.frame), args: [row.q.id, tick], func: (id, on) => (globalThis as unknown as Injected).__quoteTick(id as string, on as number[]),
+  });
+  if (result !== 'filled') { row.why = result ?? 'could not be filled'; return; }
+  Object.assign(row, { value: tick.map((i) => row.q.options[i]).join('; '), check: true, why: [because.join('; '), names && `Not sure about: ${names}`].filter(Boolean).join('. ') || undefined });
+}
+
 /** Fills every question we have an answer for. Those whose meaning nobody has confirmed are marked for checking. */
 async function apply() {
   // The quote's own details go in together, because some fields unlock others.
@@ -155,7 +172,7 @@ async function apply() {
     });
     for (const row of rows.filter((r) => r.frame === frame && r.value === undefined)) {
       const done = result?.ids.find((x) => x.id === row.q.id);
-      if (done) Object.assign(row, { value: valueOf(done.key), why: undefined, check: check.includes(row.q.id) });
+      if (done) Object.assign(row, { value: done.key === 'tobacco' && done.text ? done.text : valueOf(done.key), why: undefined, check: check.includes(row.q.id) });
       else if (result?.left[row.q.id]) row.why = result.left[row.q.id];
     }
   }
@@ -163,6 +180,7 @@ async function apply() {
   for (const row of rows) {
     const { topic, status } = row.m;
     if (row.value !== undefined || !topic || isKey(topic) || row.q.manual || (status !== 'confirmed' && status !== 'suggested')) continue;
+    if (row.q.multi) { await tickRow(row); continue; }
     if (topic === 'health') {
       const known = canSay(row) ? settledHealth(row) : null;
       if (!known) continue;
@@ -331,8 +349,8 @@ function filledRow(row: Row): HTMLElement {
     change.remove();
     if (canSay(row)) return void box.append(...yesNoButtons(row, undefined, () => {}));
     await chrome.scripting.executeScript({ target: target(row.frame), args: [row.q.id], func: (id) => (globalThis as unknown as Injected).__quoteClear(id) });
-    if (platform === 'ok') box.append(el('p', { className: 'muted', textContent: 'Cleared. Type the right answer on the page, or say what it really asks for:' }), checkRow(row, null));
-    else box.append(el('p', { className: 'muted', textContent: 'Cleared. Type the right answer on the page.' }));
+    if (platform === 'ok' && row.m.topic !== 'health') box.append(el('p', { className: 'muted', textContent: 'Cleared. Type the right answer on the page, or say what it really asks for:' }), checkRow(row, null));
+    else box.append(el('p', { className: 'muted', textContent: 'Cleared. Put the right answer on the page.' }));
   });
   answer.append(change);
   box.append(answer);

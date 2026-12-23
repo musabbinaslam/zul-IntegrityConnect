@@ -72,6 +72,16 @@ app.get(
 );
 
 app.get(
+  '/api/public/forms/:token/carriers',
+  route(async (req, res) => {
+    const found = await publicForm(req, res, 60, MINUTE);
+    if (!found) return;
+    const carriers = hasKey() ? await fetchCarriers() : sampleCarriers;
+    res.json([...carriers.values()].map((c) => c.name));
+  }),
+);
+
+app.get(
   '/api/public/forms/:token/conditions/:id/questions',
   route(async (req, res) => {
     const found = await publicForm(req, res, 60, MINUTE);

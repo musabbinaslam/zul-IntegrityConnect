@@ -1,5 +1,5 @@
 // Shapes shared by the server and the browser.
-import type { ClientDetails } from './details.ts';
+import type { ClientDetails, DetailBlock } from './details.ts';
 
 export type Benefit = 'Level' | 'Graded' | 'Return of premium' | 'Guaranteed' | 'Term' | 'Indexed universal life' | 'Other';
 
@@ -310,8 +310,8 @@ export type CustomType = 'text' | 'yesno' | 'dropdown' | 'date';
 
 export interface FormField {
   id: string;
-  /** A StandardKey, or "custom". */
-  key: StandardKey | 'custom';
+  /** A StandardKey, a block of application questions, or "custom". */
+  key: StandardKey | DetailBlock | 'custom';
   type?: CustomType; // custom fields only
   label: string;
   required: boolean;
@@ -339,7 +339,7 @@ export interface BuildAnswer {
 
 /** What the client's browser sends: one value per field id. */
 export interface Submission {
-  values: Record<string, string | BuildAnswer | SavedCondition[]>;
+  values: Record<string, string | BuildAnswer | SavedCondition[] | Partial<ClientDetails>>;
 }
 
 /** The client's medicines, doctors and pharmacies. Kept apart from the quote answers. */

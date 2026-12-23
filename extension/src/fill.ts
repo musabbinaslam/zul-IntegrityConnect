@@ -4,7 +4,7 @@ import type { Handoff } from '../../shared/types.ts';
 import { mapFor, type CarrierMap } from './carriers.ts';
 import { periodsIn, plain } from '../../shared/questions.ts';
 import { CUSTOM, OPTION, PLACEHOLDER, describe, nearbyText, optionLabels, visible, type Control } from './dom.ts';
-import { KEY_LABEL, has, matchKey, pickOption, textValue, tobaccoFits, type FieldInfo, type Key } from './match.ts';
+import { KEY_LABEL, has, matchKey, pickOption, textValue, tobaccoFits, usedTobacco, type FieldInfo, type Key } from './match.ts';
 import { registry, scanPage } from './scan.ts';
 
 export interface FillReport {
@@ -12,7 +12,7 @@ export interface FillReport {
   /** Fields we recognised but left alone, with the reason. */
   skipped: string[];
   /** Which question each filled field was, so the agent can say "wrong". */
-  ids: { id: string; key: Key }[];
+  ids: { id: string; key: Key; text?: string }[];
   /** Questions we recognised but did not fill, by id, with the reason. */
   left: Record<string, string>;
 }
@@ -43,10 +43,19 @@ function press(el: HTMLElement) {
   el.click();
 }
 
+/** Types into a search box without leaving it, which would close its list. */
+function type(el: HTMLInputElement, text: string) {
+  el.focus();
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, text);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 type Choice = { value: string; text: string };
-async function fillCustom(el: HTMLElement, pick: (options: Choice[]) => number): Promise<'filled' | string> {
+async function fillCustom(el: HTMLElement, pick: (options: Choice[]) => number, typed = ''): Promise<'filled' | string> {
   const before = new Set(document.querySelectorAll(OPTION));
   press(el);
+  // A search box shows its choices only once something is typed.
+  if (typed && el instanceof HTMLInputElement) type(el, typed);
   let options: HTMLElement[] = [];
   for (let i = 0; i < 10 && options.length === 0; i++) {
     await wait(100);
@@ -58,9 +67,10 @@ async function fillCustom(el: HTMLElement, pick: (options: Choice[]) => number):
     if (el.getAttribute('aria-expanded') === 'true') press(el);
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   };
-  if (options.length === 0) { close(); return 'could not open the list'; }
+  const undo = () => { if (typed && el instanceof HTMLInputElement) setValue(el, ''); close(); };
+  if (options.length === 0) { undo(); return 'could not open the list'; }
   const index = pick(options.map((o) => ({ value: o.getAttribute('data-value') ?? '', text: o.textContent?.trim() ?? '' })));
-  if (index === -1) { close(); return 'no matching choice in the list'; }
+  if (index === -1) { undo(); return 'no matching choice in the list'; }
   press(options[index]);
   await wait(150);
   return 'filled';
@@ -76,15 +86,23 @@ const optionText = (r: HTMLInputElement) =>
 /** Why this client's details cannot answer the question, or null when they can. */
 function cannot(key: Key, client: Handoff, asked: string): string | null {
   if (!has(key, client)) return key.startsWith('dob') ? 'this quote was made by age, so there is no date of birth' : 'not on this quote';
-  if (key === 'tobacco' && !tobaccoFits(client, periodsIn(asked), asked)) return 'it asks about a different period than the last 12 months';
+  if (key === 'tobacco' && !tobaccoFits(client, periodsIn(asked), asked)) return 'it asks about a different period than you answered';
   return null;
 }
+/** The tobacco answer for the period this question asks about. */
+const asOf = (key: Key, client: Handoff, asked: string): Handoff =>
+  key === 'tobacco' ? { ...client, tobacco: usedTobacco(client, periodsIn(asked), asked) === true } : client;
 
 /** The place of the choice that says the same as one of these spellings, the best spelling first. */
-function pickValue(values: string[], options: Choice[]): number {
+function pickValue(values: string[], options: Choice[], search = false): number {
   for (const wanted of values.map(plain)) {
     const index = options.findIndex((o) => plain(o.text) === wanted || (o.value !== '' && plain(o.value) === wanted));
     if (index !== -1) return index;
+  }
+  // "Retired" finds "Retired person" in a searched list, but only when nothing else fits.
+  if (search && values[0].length >= 4) {
+    const close = options.flatMap((o, i) => (plain(o.text).startsWith(plain(values[0])) || (plain(o.text).length >= 5 && plain(values[0]).startsWith(plain(o.text))) ? [i] : []));
+    if (close.length === 1) return close[0];
   }
   // "Yes, I do" and "No (skip to section 4)" still are a yes and a no.
   return /^(yes|no)$/i.test(values[0]) ? options.findIndex((o) => new RegExp(`^\\s*${values[0]}\\b`, 'i').test(o.text)) : -1;
@@ -112,7 +130,7 @@ export async function put(id: string, values: string[], check: boolean, replace 
     if (index === -1) return 'no matching choice in the list';
     setValue(first, first.options[index].value);
   } else if (first.matches(CUSTOM)) {
-    const outcome = await fillCustom(first, (options) => pickValue(values, options));
+    const outcome = await fillCustom(first, (options) => pickValue(values, options, first instanceof HTMLInputElement), first instanceof HTMLInputElement ? values[0] : '');
     if (outcome !== 'filled') return outcome;
   } else {
     const box = first as HTMLInputElement;
@@ -127,9 +145,27 @@ export async function put(id: string, values: string[], check: boolean, replace 
   return 'filled';
 }
 
+/** Ticks the right boxes of a "select all that apply" list. */
+export function tick(id: string, indexes: number[]): string {
+  const boxes = (registry.kept.get(id) ?? []) as HTMLInputElement[];
+  if (!boxes[0]?.isConnected) return 'the page has changed, fill it again';
+  if (boxes.some((b) => b.checked)) return 'already answered';
+  for (const i of indexes) if (!boxes[i].checked) boxes[i].click();
+  if (!indexes.every((i) => boxes[i].checked)) return 'the page did not take the answer';
+  for (const i of indexes) mark(boxes[i].labels?.[0] ?? boxes[i], true);
+  return 'filled';
+}
+
 /** Empties a field we filled with the wrong thing. Buttons cannot be un-pressed, so those are changed instead. */
 export function clearField(id: string) {
   const el = registry.kept.get(id)?.[0] ?? null;
+  if (el instanceof HTMLInputElement && el.type === 'checkbox') {
+    for (const box of registry.kept.get(id) as HTMLInputElement[]) {
+      if (box.checked) box.click();
+      for (const l of [box, ...(box.labels ?? [])]) l.style.outline = '';
+    }
+    return;
+  }
   if (el instanceof HTMLSelectElement) setValue(el, el.options[0]?.value ?? '');
   else if (el && !el.matches(CUSTOM) && (el as HTMLInputElement).type !== 'radio') setValue(el as Control, '');
   if (el) el.style.outline = '';
@@ -158,9 +194,9 @@ export async function fillPage(client: Handoff, meanings: Record<string, Key | t
 
   const mapped = new Map<Element, Key>();
   const skip = new Set<Element>();
-  const filledId = (el: Element, key: Key) => {
+  const filledId = (el: Element, key: Key, text?: string) => {
     const id = registry.ids.get(el);
-    if (id) report.ids.push({ id, key });
+    if (id) report.ids.push({ id, key, ...(text ? { text } : {}) });
   };
 
   // Some fields only unlock after others are filled (a product list that waits for the state), so look again.
@@ -207,7 +243,7 @@ export async function fillPage(client: Handoff, meanings: Record<string, Key | t
       if (missing) { note(key, false, missing, el); continue; }
       if (el instanceof HTMLSelectElement) {
         if (el.selectedIndex > 0 && el.value) { note(key, false, 'already has a value', el); continue; }
-        const index = pickOption(key, client, [...el.options].map((o) => ({ value: o.value, text: o.text })));
+        const index = pickOption(key, asOf(key, client, info.text + (questions.get(el) ?? '')), [...el.options].map((o) => ({ value: o.value, text: o.text })));
         if (index === -1) { note(key, false, 'no matching choice in the list', el); continue; }
         setValue(el, el.options[index].value);
       } else {
@@ -238,7 +274,7 @@ export async function fillPage(client: Handoff, meanings: Record<string, Key | t
       if (shown && !PLACEHOLDER.test(shown) && byText !== key) { note(key, false, 'already has a value', el); continue; }
       const missing = cannot(key, client, `${named} ${nearbyText(el)}`);
       if (missing) { note(key, false, missing, el); continue; }
-      const outcome = await fillCustom(el, (options) => pickOption(key, client, options));
+      const outcome = await fillCustom(el, (options) => pickOption(key, asOf(key, client, `${named} ${nearbyText(el)}`), options));
       if (outcome === 'filled') { mark(el, doubtful(el)); note(key, true); filledId(el, key); changed = true; }
       else note(key, false, outcome, el);
     }
@@ -268,13 +304,13 @@ export async function fillPage(client: Handoff, meanings: Record<string, Key | t
       const missing = cannot(key, client, asked);
       if (missing) { note(key, false, missing, first); continue; }
       const options = radios.map((r) => ({ value: r.value, text: optionText(r) }));
-      const index = pickOption(key, client, options);
+      const index = pickOption(key, asOf(key, client, asked), options);
       if (index === -1) { note(key, false, 'no matching choice', first); continue; }
       radios[index].click();
       changed = true;
       mark(optionLabels(radios[index])[0] ?? radios[index], doubtful(first));
       note(key, true);
-      filledId(first, key);
+      filledId(first, key, options[index].text);
     }
 
     if (!changed) break;
@@ -287,4 +323,4 @@ export async function fillPage(client: Handoff, meanings: Record<string, Key | t
 }
 
 // The popup injects this file and then calls these by name.
-Object.assign(globalThis, { __quoteAutofill: fillPage, __quoteScan: scanPage, __quotePut: put, __quoteClear: clearField, __quoteAlive: alive });
+Object.assign(globalThis, { __quoteAutofill: fillPage, __quoteScan: scanPage, __quotePut: put, __quoteTick: tick, __quoteClear: clearField, __quoteAlive: alive });

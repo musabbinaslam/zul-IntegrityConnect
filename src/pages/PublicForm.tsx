@@ -3,11 +3,15 @@ import { useParams } from 'react-router-dom';
 import type { BuildAnswer, FormField, Submission } from '../../shared/types.ts';
 import { publicApi } from '../api.ts';
 import { BRAND } from '../App.tsx';
-import { STATES, type ConditionDraft } from '../form.ts';
+import { DETAIL_BLOCKS, emptyDetails, missingIn, type ClientDetails, type DetailBlock } from '../../shared/details.ts';
+import { emptyDraft, healthHistory, STATES, type ConditionDraft } from '../form.ts';
+import { Block } from './ApplicationDetails.tsx';
 import { Choice, ConditionCard, ConditionSearch, Field } from './NewQuote.tsx';
 
 const AMOUNTS = [5000, 10000, 15000, 20000, 25000, 30000, 40000, 50000];
 const emptyBuild: BuildAnswer = { feet: '', inches: '', weight: '' };
+
+const blockOf = (f: FormField) => (Object.hasOwn(DETAIL_BLOCKS, f.key) ? (f.key as DetailBlock) : null);
 
 /** The page a client opens from the agent's link. No sign-in. */
 export function PublicForm() {
@@ -18,6 +22,7 @@ export function PublicForm() {
   const [text, setText] = useState<Record<string, string>>({});
   const [build, setBuild] = useState<BuildAnswer>(emptyBuild);
   const [conditions, setConditions] = useState<ConditionDraft[]>([]);
+  const [typed, setTyped] = useState<ClientDetails>(emptyDetails);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,9 +46,12 @@ export function PublicForm() {
     );
   }
 
+  const usesTobacco = form.fields.some((f) => f.key === 'tobacco' && text[f.id] === 'yes');
+  const details = { ...typed, health: healthHistory({ ...emptyDraft, conditions, details: typed }) };
+  const leftIn = (f: FormField) => (blockOf(f) ? missingIn(blockOf(f)!, details, usesTobacco) : []);
   const isMissing = (f: FormField) =>
     f.required &&
-    (f.key === 'build' ? !build.feet || !build.weight : f.key === 'conditions' ? conditions.length === 0 : !(text[f.id] ?? '').trim());
+    (blockOf(f) ? leftIn(f).length > 0 : f.key === 'build' ? !build.feet || !build.weight : f.key === 'conditions' ? conditions.length === 0 : !(text[f.id] ?? '').trim());
   const errorFor = (f: FormField) => (tried && isMissing(f) ? 'Please answer this.' : undefined);
   const set = (id: string, value: string) => setText({ ...text, [id]: value });
 
@@ -57,7 +65,9 @@ export function PublicForm() {
     }
     const values: Submission['values'] = {};
     for (const f of form!.fields) {
-      if (f.key === 'build') values[f.id] = build;
+      const block = blockOf(f);
+      if (block) values[f.id] = Object.fromEntries(DETAIL_BLOCKS[block].map((key) => [key, details[key]]));
+      else if (f.key === 'build') values[f.id] = build;
       else if (f.key === 'conditions') {
         values[f.id] = conditions.map((c) => ({
           categoryId: c.categoryId,
@@ -82,6 +92,16 @@ export function PublicForm() {
     const value = text[f.id] ?? '';
     const error = errorFor(f);
     const label = f.required ? f.label : `${f.label} (optional)`;
+    const block = blockOf(f);
+    if (block) {
+      return (
+        <section key={f.id} className="public-block" tabIndex={error ? -1 : undefined} aria-invalid={error ? true : undefined} aria-label={f.label}>
+          <h2>{label}</h2>
+          <Block block={block} self d={typed} set={(patch) => setTyped((d) => ({ ...d, ...patch }))} history={details.health} usesTobacco={usesTobacco} carriers={api.carriers} />
+          {error && <p className="error">Still to answer: {leftIn(f).join(', ')}.</p>}
+        </section>
+      );
+    }
     const choice = (options: [string, string][]) => (
       <Choice key={f.id} legend={label} name={f.id} value={value} options={options} onChange={(v) => set(f.id, v)} error={error} />
     );

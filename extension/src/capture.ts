@@ -15,6 +15,8 @@ export interface CapturedField {
   disabled: boolean;
   /** What the general matching thinks this field is, or "" when it does not recognise it. */
   guess: string;
+  /** The kind of elements around a field whose question we could not read. Their names and how much text they hold, not the text. */
+  around?: string[];
 }
 
 export interface Capture {
@@ -32,6 +34,15 @@ function labelOf(el: HTMLElement): string {
   const legend = el.closest('fieldset')?.querySelector('legend')?.textContent ?? '';
   const before = el.previousElementSibling?.textContent ?? el.parentElement?.previousElementSibling?.textContent ?? '';
   return clip([legend, own, by, el.getAttribute('aria-label')].filter(Boolean).join(' ') || before);
+}
+
+function around(el: HTMLElement): string[] {
+  const sketch = (e: Element) => `${e.localName}${e.className && typeof e.className === 'string' ? `.${e.className.trim().split(/\s+/).slice(0, 3).join('.')}` : ''}${e.attributes.length ? `[${[...e.attributes].map((a) => a.name).filter((n) => n !== 'class' && n !== 'style').slice(0, 8).join(' ')}]` : ''}(${(e.textContent ?? '').trim().length})${e.shadowRoot ? '#open' : ''}`;
+  const out: string[] = [];
+  for (let at: Element | null = el, depth = 0; at && at !== document.body && depth < 8; at = at.parentElement, depth++) {
+    out.push(`${sketch(at)}${at.previousElementSibling ? ` after ${sketch(at.previousElementSibling)}` : ''}`);
+  }
+  return out;
 }
 
 export function capturePage(): Capture {
@@ -62,6 +73,7 @@ export function capturePage(): Capture {
       guess: '',
     };
     field.guess = matchKey({ text: [field.label, field.name, field.id, field.placeholder].join(' '), type: type || 'select' }) ?? '';
+    if (!/\s/.test(field.label) || type === 'radio') field.around = around(el);
     fields.push(field);
     if (fields.length >= 300) break;
   }

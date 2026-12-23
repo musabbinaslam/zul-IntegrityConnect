@@ -64,7 +64,7 @@ export function Forms() {
       {forms && forms.length === 0 && (
         <div className="card pad empty">
           <h2>No forms yet</h2>
-          <p className="muted">A new form starts with every question a quote needs. Remove or reword what you like.</p>
+          <p className="muted">A new form starts with every question a quote and an application need. Remove or reword what you like.</p>
         </div>
       )}
       {forms?.map((form) => (

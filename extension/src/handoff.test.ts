@@ -1,6 +1,8 @@
+import { emptyDetails, type ClientDetails } from '../../shared/details.ts';
+import type { Handoff } from '../../shared/types.ts';
 import { describe, expect, it } from 'vitest';
 import { clientId, parseHandoff } from './handoff.ts';
-import { candidates, matchKey, textValue, tobaccoFits } from './match.ts';
+import { candidates, matchKey, pickOption, textValue, tobaccoFits } from './match.ts';
 
 const client = { firstName: 'Ann', lastName: 'Lee', dob: '1960-01-02', state: 'TX', sex: 'F', tobacco: false, heightIn: 64, weightLb: 150, coverage: 15000, plan: null };
 const byAge = { ...client, dob: '', age: 66 };
@@ -46,4 +48,13 @@ describe('tobaccoFits', () => {
     expect([tobaccoFits(no, [60], ''), tobaccoFits(no, [], 'Have you ever smoked')]).toEqual([false, false]);
     expect([tobaccoFits(yes, [60], ''), tobaccoFits(yes, [], 'ever'), tobaccoFits(yes, [6], '')]).toEqual([true, true, false]);
   });
+});
+
+describe('when tobacco was last used', () => {
+  const choices = ['Within the last 12 months', '13-24 months', '25-36 months', 'Over 36 months', 'I have never used tobacco'].map((text) => ({ text, value: '' }));
+  const pick = (tobacco: boolean, lastTobacco: ClientDetails['lastTobacco']) => pickOption('tobacco', { firstName: '', lastName: '', state: 'TX', sex: 'M', tobacco, heightIn: 70, weightLb: 190, coverage: 1, plan: null, details: { ...emptyDetails, lastTobacco } } as Handoff, choices);
+  it('picks the matching stretch of time', () => {
+    expect([pick(true, ''), pick(false, '24'), pick(false, '36'), pick(false, 'over'), pick(false, 'never')]).toEqual([0, 1, 2, 3, 4]);
+  });
+  it('leaves it alone when we only know "not in the last year"', () => expect(pick(false, '')).toBe(-1));
 });
