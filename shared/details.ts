@@ -1,7 +1,7 @@
 // What a carrier's application asks beyond the quote: contact, beneficiaries, owner, existing insurance, payment, health history.
 // Holds the shape, the checks, and how each answer is worked out for a question on a carrier page.
 import { STATE_NAMES, norm } from '../extension/src/match.ts';
-import { HEALTH_GROUPS, LIFE_GROUPS, lifeAnswer, type HealthEntry, type HealthGroup } from './health.ts';
+import { EVENTS, HEALTH_GROUPS, LIFE_GROUPS, lifeAnswer, type HealthEntry, type HealthGroup } from './health.ts';
 import { isElsewhere, plain, type Topic } from './questions.ts';
 import type { Handoff, PayMode } from './types.ts';
 
@@ -146,7 +146,8 @@ export function parseDetails(raw: unknown): ClientDetails | null {
     const current = pick(e?.current, yn);
     if (!words || had === null || current === null) return null;
     if ([words.diagnosed, words.treated].some((m) => m && !/^\d{4}-\d{2}$/.test(m))) return null;
-    health[id] = { ...words, had, current };
+    const when = Object.entries((e.when ?? {}) as Record<string, unknown>).filter(([kind, month]) => Object.hasOwn(EVENTS, kind) && typeof month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(month));
+    health[id] = { ...words, had, current, ...(when.length ? { when: Object.fromEntries(when) as Record<string, string> } : {}) };
   }
   return { ...text, ...(picks as Pick<ClientDetails, keyof typeof picks>), beneficiaries, backups, owner, policies, unowned, riders: riders as string[], health };
 }

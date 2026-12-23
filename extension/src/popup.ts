@@ -1,6 +1,6 @@
 import { detailAnswer, detailTopic, isAnswer, isYesNo } from '../../shared/details.ts';
-import { healthAnswer, tickList } from '../../shared/health.ts';
-import { TOPICS, isKey, topicLabel, type Matched, type MatchResult, type Topic } from '../../shared/questions.ts';
+import { healthAnswer, isWhen, plainAnswer, readPlain, tickList, whenAnswer } from '../../shared/health.ts';
+import { isHealth, plain, TOPICS, isKey, topicLabel, type Matched, type MatchResult, type Topic } from '../../shared/questions.ts';
 import type { Handoff } from '../../shared/types.ts';
 import type { Answered } from './background.ts';
 import type { Capture } from './capture.ts';
@@ -96,6 +96,12 @@ async function match(found: Omit<Row, 'm'>[]): Promise<Row[]> {
   const done: Row[] = [];
   const open = found.filter((r) => {
     // The choices name the conditions themselves, so nobody has to be asked what the list means.
+    // Nor does a question our own rules can read. This way it is answered even when the AI is off or at its limit.
+    if (!r.q.blocked && !r.q.manual && r.q.kind === 'choice' && ((isYesNo(r.q.options) && readPlain(r.q.section, r.q.label)) || isWhen(r.q.label, r.q.options) && isHealth(`${r.q.section} ${r.q.label}`))) {
+      counts.rule++;
+      done.push({ ...r, m: { id: r.q.id, topic: 'health', status: 'confirmed', source: 'rule', healthKey: `text:${r.host}|${plain(`${r.q.section} ${r.q.label}`)}` } });
+      return false;
+    }
     if (r.q.multi && !r.q.blocked) { counts.rule++; done.push({ ...r, m: { id: r.q.id, topic: 'health', status: 'confirmed', source: 'rule' } }); return false; }
     if (r.q.blocked || r.q.manual) done.push({ ...r, m: { id: r.q.id, topic: null, status: r.q.blocked ? 'blocked' : 'unknown', source: 'none' } });
     return !r.q.blocked && !r.q.manual;
@@ -137,7 +143,14 @@ async function put(row: Row, values: string[], check: boolean, replace = false):
 }
 
 const canSay = (row: Row) => row.q.kind === 'choice' && isYesNo(row.q.options);
-const settledHealth = (row: Row) => (row.m.health && client.details ? healthAnswer(row.m.health, `${row.q.section} ${row.q.label}`, client.details.health) : null);
+/** Yes or No from the client's history. Says what is missing on our form when that is why it stays open. */
+function settledHealth(row: Row): ReturnType<typeof healthAnswer> {
+  if (!client.details) { row.why = 'Section 4 of the quote form was not handed over. Open the quote again and click Apply.'; return null; }
+  const read = plainAnswer(row.q.section, row.q.label, client.details.health);
+  if (read && 'answer' in read) return read;
+  if (read?.missing.length) row.why = `Not answered on your form: ${read.missing.join('; ')}.`;
+  return row.m.health ? healthAnswer(row.m.health, `${row.q.section} ${row.q.label}`, client.details.health) : null;
+}
 
 /** Ticks what the history settles. "None of the above" only when every single choice is a No. */
 async function tickRow(row: Row) {
@@ -181,6 +194,13 @@ async function apply() {
     const { topic, status } = row.m;
     if (row.value !== undefined || !topic || isKey(topic) || row.q.manual || (status !== 'confirmed' && status !== 'suggested')) continue;
     if (row.q.multi) { await tickRow(row); continue; }
+    if (topic === 'health' && !canSay(row)) {
+      const found = whenAnswer(row.q.section, row.q.label, row.q.options, client.details?.health ?? {});
+      if ('why' in found) { row.why = found.why; continue; }
+      const outcome = await put(row, [row.q.options[found.index]], true);
+      Object.assign(row, outcome === 'filled' ? { value: row.q.options[found.index], why: found.because, check: true } : { why: outcome });
+      continue;
+    }
     if (topic === 'health') {
       const known = canSay(row) ? settledHealth(row) : null;
       if (!known) continue;
@@ -318,6 +338,7 @@ function yesNoButtons(row: Row, suggested: string | undefined, after: (answer: '
 /** A health question we could not settle from the history: the agent answers. */
 function healthRow(row: Row): HTMLElement {
   const box = el('div', { className: 'row' }, questionText(row));
+  if (row.why) box.append(el('p', { className: 'muted', textContent: row.why }));
   const key = row.m.healthKey;
   const before = key ? answers[key] : undefined;
   if (before) box.append(el('p', { className: 'before' }, el('strong', { textContent: `Answered ${before.answer} before` }), ` on ${before.host || 'another page'}: "${short(before.asked)}"`));
@@ -350,7 +371,7 @@ function filledRow(row: Row): HTMLElement {
     if (canSay(row)) return void box.append(...yesNoButtons(row, undefined, () => {}));
     await chrome.scripting.executeScript({ target: target(row.frame), args: [row.q.id], func: (id) => (globalThis as unknown as Injected).__quoteClear(id) });
     if (platform === 'ok' && row.m.topic !== 'health') box.append(el('p', { className: 'muted', textContent: 'Cleared. Type the right answer on the page, or say what it really asks for:' }), checkRow(row, null));
-    else box.append(el('p', { className: 'muted', textContent: 'Cleared. Put the right answer on the page.' }));
+    else box.append(el('p', { className: 'muted', textContent: 'Put the right answer on the page.' }));
   });
   answer.append(change);
   box.append(answer);

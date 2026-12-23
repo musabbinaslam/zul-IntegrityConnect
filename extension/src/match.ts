@@ -106,7 +106,7 @@ export function usedTobacco(c: Handoff, periods: number[], text: string): boolea
 export const tobaccoFits = (c: Handoff, periods: number[], text: string) => usedTobacco(c, periods, text) !== null;
 
 /** "13-24 months", "Over 36 months" or "I have never used" as a stretch of time. */
-function timeChoice(text: string): [number, number] | null {
+export function timeChoice(text: string): [number, number] | null {
   const t = norm(text);
   if (/\b(never|none)\b/.test(t)) return [Infinity, Infinity];
   const n = [...t.matchAll(/\b(\d+)\b/g)].map((x) => Number(x[1]) * (/\byears?\b/.test(t) ? 12 : 1));

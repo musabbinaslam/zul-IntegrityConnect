@@ -68,6 +68,7 @@ function otherPerson(q: PageQuestion): Topic | null {
   return /\b(payor|payer)\b/.test(t) ? 'payor' : null;
 }
 
+const DAY = 24 * 60 * 60 * 1000;
 const whole = (q: PageQuestion) => `${q.section} ${q.label}`;
 
 function withWording(l: LearnedQuestion): LearnedQuestion[] {
@@ -116,7 +117,10 @@ export async function matchQuestions(host: string, questions: PageQuestion[], me
     const common = health(q) ? null : (detailTopic(q) ?? otherPerson(q) ?? usable(topicFromForms(q.label)));
     if (saved?.status === 'confirmed') found.set(q.id, fromMemory(q, saved, 'memory'));
     else if (q.rule && !health(q)) found.set(q.id, { id: q.id, topic: q.rule, status: 'confirmed', source: 'rule' });
-    else if (saved) found.set(q.id, fromMemory(q, saved, 'memory'));
+    // Our rules know this wording, so an old guess by the AI does not stand in their way.
+    else if (saved?.source === 'ai' && saved.topic === 'other' && common) found.set(q.id, { id: q.id, topic: common, status: 'suggested', source: 'forms' });
+    // A health question the AI could not read is tried again another day, not given up on for good.
+    else if (saved && !(ask && saved.source === 'ai' && saved.topic === 'health' && !saved.health && Date.now() - Date.parse(saved.updatedAt) > DAY)) found.set(q.id, fromMemory(q, saved, 'memory'));
     else if (reworded) found.set(q.id, { id: q.id, topic: reworded, status: 'suggested', source: 'memory' });
     // "Email" and "ZIP code" can only mean one thing. A yes or no question is worth a look the first time.
     else if (!health(q) && detailTopic(q) && !isYesNo(q.options)) found.set(q.id, { id: q.id, topic: detailTopic(q), status: 'confirmed', source: 'rule' });

@@ -1,6 +1,6 @@
 // Works out Yes or No for a carrier's health or lifestyle question from the history taken down once.
 // It answers only when the history settles it. Anything doubtful goes to the agent.
-import { norm } from '../extension/src/match.ts';
+import { norm, timeChoice } from '../extension/src/match.ts';
 import { periodsIn, type HealthMeaning } from './questions.ts';
 
 export interface HealthEntry {
@@ -10,6 +10,8 @@ export interface HealthEntry {
   diagnosed: string; // YYYY-MM
   treated: string; // YYYY-MM, the last treatment or medicine
   current: 'yes' | 'no' | '';
+  /** When each event last happened, by its name on our form: { "Heart attack": "2024-05" }. */
+  when?: Record<string, string>;
 }
 export const emptyEntry: HealthEntry = { had: '', what: '', diagnosed: '', treated: '', current: '' };
 
@@ -71,6 +73,11 @@ export type HealthHistory = Partial<Record<HealthGroup, HealthEntry>>;
 
 const LIFE: readonly HealthGroup[] = ['drugs', 'alcohol', 'driving', 'felony', 'custody'];
 const listed = GROUPS.map(({ id, label, kinds }) => ({ id, label: label as string, kinds: (kinds as readonly [string, RegExp][]).map(([name]) => name) }));
+/** Things that happen on a day. Carriers follow these up with "When was the last one?". */
+export const EVENTS: Record<string, string> = {
+  'Heart attack': 'heart attack', 'Heart surgery or stent or bypass': 'heart surgery', Pacemaker: 'pacemaker surgery', Stroke: 'stroke', 'Mini-stroke (TIA)': 'mini-stroke',
+  'Seizures or epilepsy': 'seizure', 'Suicide attempt': 'attempt', 'Inpatient mental health treatment': 'inpatient stay', Transplant: 'transplant', Amputation: 'amputation',
+};
 export const HEALTH_GROUPS = listed.filter((g) => !LIFE.includes(g.id));
 export const LIFE_GROUPS = listed.filter((g) => LIFE.includes(g.id));
 /** These two are asked as they stand, with no dates. */
@@ -88,10 +95,11 @@ export const namesOf = (what: string) => what.split(/[,;]/).map((w) => w.trim())
  * Whether what the client had is what is asked: true, false (they had something else in the group), or null when unclear.
  * `partly` means only some of what they had is asked about, so one date cannot be pinned on it.
  */
-function covers(group: Group, conditions: string[], exceptions: string[], what: string): { hit: boolean | null; partly: boolean } {
+function covers(group: Group, conditions: string[], exceptions: string[], what: string): { hit: boolean | null; partly: boolean; kinds?: string[] } {
   const names = namesOf(what);
   const matching = (text: string) => group.kinds.filter(([, words]) => words.test(norm(text))).map(([kind]) => kind);
-  const had = names.map((name) => ({ name, kinds: matching(name) }));
+  // A name ticked on our form is exactly that kind, whatever words are in it.
+  const had = names.map((name) => ({ name, kinds: group.kinds.some(([kind]) => kind === name) ? [name] : matching(name) }));
   let open = names.length === 0 && group.kinds.length > 0;
   let asked = had.filter((h) => {
     const words = norm(h.name).split(' ');
@@ -115,7 +123,7 @@ function covers(group: Group, conditions: string[], exceptions: string[], what: 
     asked = asked.filter((h) => !h.kinds.every((k) => excluded.flat().includes(k)));
     if (asked.length === 0) return { hit: false, partly: false };
   }
-  return { hit: true, partly: asked.length < had.length };
+  return { hit: true, partly: asked.length < had.length, kinds: asked.flatMap((h) => h.kinds) };
 }
 
 export interface HealthAnswer {
@@ -138,7 +146,8 @@ export function healthAnswer(m: HealthMeaning | undefined | null, text: string, 
     if (!had) return null;
     for (const condition of m.conditions) {
       const group = groupOf(condition);
-      if (!group) return null; // we never asked the client about this one
+      // We never asked the client about this one. "Tests" on our form are only those still waiting.
+      if (!group || group === 'tests') return null;
       groups.add(group);
     }
     // A condition the page names but the reading left out still has to be covered.
@@ -161,7 +170,7 @@ export function healthAnswer(m: HealthMeaning | undefined | null, text: string, 
     if (UNDATED.includes(id)) { open = true; continue; }
 
     // The client had something in this group. Is it what is asked, and in the period asked?
-    const { hit, partly } = covers(group, m.conditions.filter((c) => groupOf(c) === id), m.exceptions, entry.what);
+    const { hit, partly, kinds = [] } = covers(group, m.conditions.filter((c) => groupOf(c) === id), m.exceptions, entry.what);
     const name = entry.what || group.label;
     if (hit === false) { labels.push(`${name} is not on this list`); continue; }
     const life = LIFE.includes(id);
@@ -173,6 +182,9 @@ export function healthAnswer(m: HealthMeaning | undefined | null, text: string, 
     if (inside && hit && !(partly && m.period !== 'ever')) {
       return { answer: 'Yes', because: `${name}${entry.current === 'yes' ? ', still going on' : entry.treated ? `, last in ${entry.treated}` : ''}` };
     }
+    // An event with its own date settles it, whatever else they had.
+    const event = m.period === 'months' && kinds.find((k) => entry.when?.[k] && monthsAgo(entry.when[k], today) < m.months!);
+    if (event && hit) return { answer: 'Yes', because: `${event}, last in ${entry.when![event]}` };
     const allOlder = m.period === 'months' && entry.current === 'no' && dates.length > 0
       && [entry.diagnosed, entry.treated].every((d) => d && monthsAgo(d, today) > m.months!);
     if (allOlder) labels.push(`${name} was longer ago`);
@@ -230,4 +242,109 @@ export function tickList(question: string, choices: string[], history: HealthHis
 export function lifeAnswer(text: string, history: HealthHistory, today = new Date()): HealthAnswer | null {
   const conditions = (['driving', 'felony', 'custody'] as const).filter((id) => byId(id).words.test(norm(text))).map((id) => ({ driving: 'dui', felony: 'felony', custody: 'probation' })[id]);
   return healthAnswer({ conditions, action: 'convicted', exceptions: [], ...periodOf(text) }, text, history, today);
+}
+
+// ---- Yes or no questions in plain wording ----
+
+/** Words that ask or describe but name no condition. Anything else left over means we have not understood the question. */
+const ASKING = new Set(('a an any all the this that these those which who whom of in on at to for from with by as or and nor if be been being is are was were am has have had having do does did you your yours '
+  + 'ever within during past last previous prior years year months month more than times time less proposed insured applicant following '
+  + 'diagnosed diagnosis treated treatment tested positive given medical advice advised received receive seek sought counseling consulted indicated recommended informed told use used using discontinue stop reduce '
+  + 'member members licensed profession professional physician doctor practitioner care provider health '
+  + 'condition conditions disease diseases disorder disorders syndrome virus acquired human chronic severe severely failure attack congestive habit forming illegal illicit abuse abused supplemental attempted attempt committed '
+  + 'your life is or added add list confined').split(' '));
+
+export interface PlainReading {
+  meaning: HealthMeaning;
+  groups: HealthGroup[];
+  /** The longest time the question looks back, in months. Null when it gives none. */
+  back: number | null;
+}
+
+/** Reads a yes or no health question from its words alone, or gives null when any word is left unexplained. */
+export function readPlain(section: string, label: string): PlainReading | null {
+  if (/\bfollow[ -]?up\b/i.test(section)) return null;
+  // Only a lead-in such as "In the past 5 years, have you had:" belongs to the question. A page title does not.
+  const lead = /[:…]\s*$/.test(section) ? section.match(/\b((in|within|during) the (past|last)|(have|has|are|is|do|does) (you|the|any))\b.*$/i)?.[0] ?? '' : '';
+  const whole = `${lead} ${label}`;
+  if (/\b(famil(y|ies)|parents?|siblings?|mother|father|brother|sister|spouse|declined|insurance)\b/i.test(whole)) return null;
+
+  // "Advised to have tests or surgery not yet completed" is one question on our form.
+  if (/\b(advised|recommended|scheduled|waiting|awaiting)\b/i.test(whole) && /\b(tests?|surgery|procedures?)\b/i.test(whole) && /\b(not (yet )?been (completed|received|done|performed)|waiting|awaiting|not (yet )?completed)\b/i.test(whole)) {
+    return { groups: ['tests'], back: null, meaning: { conditions: ['tests'], action: 'advised', exceptions: [], ...periodOf(whole) } };
+  }
+  if (/\blife expectancy\b/i.test(whole) && /\btransplant\b/i.test(whole)) {
+    // Someone may be put on a transplant list without having had one, so nothing may be waiting either.
+    return { groups: ['terminal', 'transplant', 'tests'], back: null, meaning: { conditions: ['terminal illness', 'transplant'], action: 'indicated', exceptions: [], period: 'unclear', months: null } };
+  }
+
+  const exceptions: string[] = [];
+  const text = whole
+    // Our form already asks only about drugs that were not prescribed.
+    .replace(/,?\s*(except|unless|other than)( as| when| those| if)? (prescribed|directed)\b[^?.;]*/gi, ' ')
+    .replace(/\(\s*(except|excluding|other than|not including)\b([^)]*)\)/gi, (_all, _w, what: string) => { exceptions.push(what.trim()); return ' '; })
+    .replace(/,?\s*\b(except(?: for)?|excluding|other than|not including)\b([^,;?.]*)/gi, (_all, _w, what: string) => { exceptions.push(what.trim()); return ' '; });
+  const pieces = text.split(/[,;:()?/]|\bor\b|\band\b/i).map((p) => norm(p)).filter(Boolean);
+  const conditions: string[] = [];
+  const groups = new Set<HealthGroup>();
+  for (const piece of pieces) {
+    const group = GROUPS.find((g) => g.words.test(piece));
+    if (group?.id === 'tests') return null;
+    let left = piece;
+    if (group) for (const g of GROUPS) left = left.replace(new RegExp(g.words.source, 'g'), ' ');
+    if (left.split(/\s+/).some((w) => w && !ASKING.has(w) && !/^\d+$/.test(w))) return null;
+    // One phrase can name two things at once: "heart or lung", but also "heart lung transplant".
+    for (const g of GROUPS) if (g.id !== 'tests' && g.words.test(piece)) groups.add(g.id);
+    if (group) conditions.push(piece.split(' ').filter((w) => group.words.test(w) || !ASKING.has(w) || /^(attack|failure|disease|disorder|severe|chronic)$/.test(w)).filter((w) => !/^\d+$/.test(w)).join(' '));
+  }
+  // An age or a number we have not explained would change the answer.
+  if (conditions.length === 0 || /\b(age|aged|old)\b/i.test(whole)) return null;
+  const action = [...new Set(norm(text).match(/\b(diagnosed|treated|treatment|used|using|attempted|convicted|hospitalized|received|confined|advised|taken|had)\b/g) ?? ['had'])].join(' ');
+  const periods = periodsIn(text);
+  return { groups: [...groups], back: periods.length ? Math.max(...periods) : null, meaning: { conditions, action, exceptions, ...periodOf(text) } };
+}
+
+/** Yes or No from the history, or the questions on our form that stand in the way. */
+export function plainAnswer(section: string, label: string, history: HealthHistory, today = new Date()): HealthAnswer | { missing: string[] } | null {
+  const read = readPlain(section, label);
+  if (!read) return null;
+  const { groups, back, meaning } = read;
+  const missing = groups.filter((id) => !history[id]?.had).map((id) => byId(id).label);
+  // Never had any of it is a No whatever the question leaves out or how far it looks back.
+  const never = groups.every((id) => history[id]?.had === 'no' && (!ASKED_MONTHS[id] || meaning.period === 'current' || (back !== null && back <= ASKED_MONTHS[id]!)));
+  if (never) return { answer: 'No', because: groups.map((id) => byId(id).label).join('; ') };
+  // More than twice, or for how long, is not on our form, so only a No can come from it.
+  if (/\b(more than|at least|\d+ or more) \w+ times?\b/i.test(label)) return { missing };
+  return healthAnswer(meaning, `${meaning.period === 'months' ? `${meaning.months} months ` : ''}${meaning.conditions.join(', ')}`, history, today) ?? { missing };
+}
+
+// ---- "When was the last surgery?" ----
+
+export const isWhen = (label: string, options: string[]) =>
+  /\b(when|how long ago|date)\b/i.test(label) && options.map(timeChoice).filter((t) => t && t[0] !== Infinity).length >= 2;
+
+/** The events among these conditions, by their names on our form, also when one was typed or came from the quote. */
+export const eventsIn = (id: HealthGroup, what: string) =>
+  byId(id).kinds.filter(([kind, words]) => EVENTS[kind] && namesOf(what).some((n) => n === kind || words.test(norm(n)))).map(([kind]) => kind);
+
+/** The place of the choice that fits when it last happened, or why it cannot be told. */
+export function whenAnswer(section: string, label: string, options: string[], history: HealthHistory, today = new Date()): { index: number; because: string } | { why: string } {
+  const about = norm(`${section.replace(/^.*follow[ -]?up to/i, '')} ${label}`);
+  const group = GROUPS.find((g) => g.id !== 'tests' && g.words.test(about)) as Group | undefined;
+  const entry = group && history[group.id as HealthGroup];
+  if (!group || entry?.had !== 'yes') return { why: 'your form does not say when' };
+  let kinds = group.kinds.filter(([kind, words]) => EVENTS[kind] && words.test(about)).map(([kind]) => kind);
+  // Carriers count a pacemaker as heart surgery.
+  if (kinds.includes('Heart surgery or stent or bypass')) kinds = [...kinds, 'Pacemaker'];
+  const names = namesOf(entry.what);
+  const events = eventsIn(group.id as HealthGroup, entry.what);
+  const had = [...new Set(kinds)].filter((k) => events.includes(k));
+  const single = names.length <= 1;
+  const dates = had.length ? had.map((k) => entry.when?.[k] ?? '') : /\bdiagnos/i.test(label) && single ? [entry.diagnosed] : /\b(treat|medic)/i.test(label) && single ? [entry.treated] : [''];
+  if (dates.some((d) => !d)) return { why: `add the date of the last ${had.length ? EVENTS[had[0]] : 'one'} on your form` };
+  const last = dates.sort().at(-1)!;
+  const ago = monthsAgo(last, today);
+  // We know the month, not the day, so a date right on the line is left to the agent.
+  const fits = options.flatMap((o, i) => { const t = timeChoice(o); return t && ago > (t[0] || -1) && ago < t[1] ? [i] : []; });
+  return ago >= 0 && fits.length === 1 ? { index: fits[0], because: `last in ${last}` } : { why: `${last} does not clearly fit one choice` };
 }

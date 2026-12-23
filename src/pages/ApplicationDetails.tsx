@@ -3,7 +3,7 @@ import {
   MAX_PEOPLE, RELATIONS, RIDERS, emptyPerson, emptyPolicy, emptyUnowned, missingIn, replaces,
   type ClientDetails, type DetailBlock, type HeldPolicy, type Person, type UnownedPolicy, type YesNo,
 } from '../../shared/details.ts';
-import { HEALTH_GROUPS, LIFE_GROUPS, UNDATED, emptyEntry, namesOf, type HealthEntry, type HealthGroup, type HealthHistory } from '../../shared/health.ts';
+import { EVENTS, HEALTH_GROUPS, LIFE_GROUPS, UNDATED, emptyEntry, eventsIn, namesOf, type HealthEntry, type HealthGroup, type HealthHistory } from '../../shared/health.ts';
 import { INSURERS } from '../../shared/insurers.ts';
 import { listCarriers, zipLookup } from '../api.ts';
 import { healthHistory, STATES, type Draft } from '../form.ts';
@@ -281,6 +281,12 @@ function Conditions({ groups, life = false, d, set, history, self }: BlockProps 
                   <div className="grid2">
                     <OtherName key={id} label={kinds.length ? 'Something else, by name' : 'Details (optional)'} value={other}
                       onChange={(text) => change(id, { what: [...names.filter((n) => kinds.includes(n)), text].filter(Boolean).join(', ').slice(0, 300) })} />
+                    {eventsIn(id, entry.what).map((n) => (
+                      <MonthField key={n} label={`Last ${EVENTS[n]}`} value={entry.when?.[n] ?? ''} onChange={(month) => {
+                        const { [n]: _, ...others } = entry.when ?? {};
+                        change(id, { when: month ? { ...others, [n]: month } : others });
+                      }} />
+                    ))}
                     {!UNDATED.includes(id) && (life ? (
                       <MonthField label="When was the last time?" value={entry.treated} onChange={(when) => change(id, { diagnosed: when, treated: when })} />
                     ) : (

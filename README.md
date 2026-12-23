@@ -97,6 +97,8 @@ How it behaves:
 
 - It fills the quote's own details (name, date of birth, age, state, sex, tobacco, height, weight, coverage, product) and what is under **For the application** on the quote form: contact, birthplace, citizenship, beneficiaries, owner, existing and pending policies, policies someone else owns, replacement, payment day, occupation, lifestyle and health history (`shared/details.ts`).
 - "Select all that apply" health lists are ticked from the health history. "None of the above" is ticked only when every choice in the list is a clear No; otherwise the popup names the choices to decide with the client.
+- Yes or no health and lifestyle questions in plain wording (drugs, alcohol, HIV, suicide, hospital stays, tests still waiting) are read by our own rules, so they fill even when the AI is off or at its limit. Only wordings the rules do not fully understand go to the AI.
+- "When was the last surgery?" is answered from the date of that event in the health history.
 - Whether the new policy replaces another is worked out from the policies listed, so the two answers on the carrier's page agree.
 - It fills first and the agent checks after. Known fields get a blue outline. Best readings get an amber one and are listed under **Check**, with **Change** beside each and **The rest are right** below.
 - It only fills empty fields, never submits, and lists what it filled, what to check and what it left alone, with the reason. An answer missing from the form is left blank, never guessed.

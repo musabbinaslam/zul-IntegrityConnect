@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { detailAnswer, detailTopic, emptyDetails, emptyPerson, isAnswer, missingDetails, parseDetails, replaces, emptyPolicy, type Asked, type ClientDetails } from './details.ts';
-import { HEALTH_GROUPS, LIFE_GROUPS, conditionsIn, emptyEntry, groupOf, healthAnswer, lifeAnswer, tickList, type HealthHistory } from './health.ts';
+import { HEALTH_GROUPS, LIFE_GROUPS, conditionsIn, emptyEntry, groupOf, healthAnswer, lifeAnswer, plainAnswer, tickList, whenAnswer, type HealthHistory } from './health.ts';
 import type { HealthMeaning, Topic } from './questions.ts';
 import type { Handoff } from './types.ts';
 
@@ -190,5 +190,51 @@ describe('"select all that apply" lists', () => {
     expect(lifeAnswer(DUI, dui('2026-01'), today)?.answer).toBe('Yes');
     expect(lifeAnswer(DUI, dui('2019-01'), today)?.answer).toBe('No');
     expect(lifeAnswer(DUI, dui(''), today)).toBeNull();
+  });
+});
+
+describe('Transamerica health and lifestyle questions, read without the AI', () => {
+  const today = new Date('2026-12-23T12:00');
+  const no = { ...emptyEntry, had: 'no' as const };
+  const clear: HealthHistory = Object.fromEntries([...HEALTH_GROUPS, ...LIFE_GROUPS].map((g) => [g.id, no]));
+  const say = (label: string, h: HealthHistory) => { const a = plainAnswer('Lifestyle', label, h, today); return a && 'answer' in a ? a.answer : a?.missing ?? null; };
+  const DRUGS = 'In the past 7 years, have you used narcotics, barbiturates, amphetamines, hallucinogens, heroin, opiates, cocaine, or any habit forming drugs (other than marijuana), except as prescribed by a member of the medical profession?';
+  const ALCOHOL = 'In the past 5 years, have you received or been advised to seek medical treatment or counseling for the use of, or been advised to discontinue the use of alcohol by a member of the medical profession?';
+  const LIST = 'Has a member of the medical profession indicated that your life expectancy is 12 months or less, or recommended you be added to a transplant list?';
+  const SUICIDE = 'In the past 5 years, have you attempted suicide?';
+  const AIDS = 'Have you ever been diagnosed, tested positive for, or been given medical advice by a member of the medical profession for: Acquired Immune Deficiency Syndrome (AIDS) or Human Immunodeficiency Virus (AIDS virus)?';
+  const CHAIR = 'In the past 12 months, have you been confined to a wheelchair or used supplemental oxygen (except in the case of a temporary condition immediately following injury or medical treatment not to exceed 3 months time)?';
+  const HOSPITAL = 'In the past 12 months, have you been hospitalized more than 2 times (excluding childbirth)?';
+  const TESTS = 'In the past 6 months, have you been advised by a member of the medical profession to have any tests, surgery, or hospitalization (except for those related to HIV or AIDS), which have not been completed, or are you waiting for a medical diagnosis or results of medical tests or procedures which have not been received?';
+  const ALL: [string, string][] = [['drugs', DRUGS], ['alcohol', ALCOHOL], ['terminal', LIST], ['mental', SUICIDE], ['hiv', AIDS], ['care', CHAIR], ['care', HOSPITAL], ['tests', TESTS]];
+  it.each(ALL)('%s: No when the client never had it, and open when the form was not answered', (group, label) => {
+    expect(say(label, clear)).toBe('No');
+    expect(say(label, { ...clear, [group]: emptyEntry })).toHaveLength(1);
+  });
+  const had = (what: string, when: string, more = {}) => ({ had: 'yes', what, diagnosed: when, treated: when, current: 'no', ...more }) as const;
+  it('uses the dates for a Yes', () => {
+    expect(say(DRUGS, { ...clear, drugs: had('Other drugs', '2023-01') })).toBe('Yes');
+    expect(say(DRUGS, { ...clear, drugs: had('Other drugs', '2010-01') })).toBe('No');
+    expect(say(DRUGS, { ...clear, drugs: had('Marijuana only', '2026-01') })).toBe('No');
+    expect(say(ALCOHOL, { ...clear, alcohol: had('', '2024-01') })).toBe('Yes');
+    expect(say(SUICIDE, { ...clear, mental: had('Bipolar', '2024-01') })).toBe('No');
+    expect(say(SUICIDE, { ...clear, mental: had('Suicide attempt', '2024-01') })).toBe('Yes');
+    expect(say(AIDS, { ...clear, hiv: had('', '') })).toBe('Yes');
+    expect(say(HOSPITAL, { ...clear, care: had('', '') })).toEqual([]);
+  });
+  it('does not claim to understand wordings that ask for more', () => {
+    for (const label of ['Have you ever used insulin before age 50?', 'Have you had unexplained weight loss?', 'In the past 5 years, have you had surgery?', 'Has a parent or sibling had cancer?', 'Have you ever been declined for life insurance because of cancer?', 'Have you been diagnosed with glaucoma or cancer?']) expect(say(label, clear)).toBeNull();
+  });
+  const WHEN = ['Within the last 12 months', '1-2 years ago', 'Over 2 years ago'];
+  const last = (what: string, when: Record<string, string>) => whenAnswer('Follow up to cardiac surgery question', 'When was the last surgery?', WHEN, { ...clear, heart: { ...had(what, '2026-10'), when } }, today);
+  it('answers "When was the last surgery?" from the date of that surgery', () => {
+    const S = 'Heart surgery or stent or bypass';
+    expect(last(S, { [S]: '2025-06' })).toMatchObject({ index: 1 });
+    expect(last(S, { [S]: '2020-06' })).toMatchObject({ index: 2 });
+    expect(last(`${S}, Pacemaker`, { [S]: '2020-06', Pacemaker: '2026-08' })).toMatchObject({ index: 0 });
+    expect(last(`${S}, Pacemaker`, { [S]: '2020-06' })).toHaveProperty('why');
+    expect(last('Heart Bypass Surgery', { [S]: '2025-06' })).toMatchObject({ index: 1 });
+    expect(last(S, {})).toHaveProperty('why');
+    expect(last(S, { [S]: '2025-12' })).toHaveProperty('why');
   });
 });
