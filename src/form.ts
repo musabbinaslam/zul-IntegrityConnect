@@ -1,4 +1,6 @@
 import type { AnswerValue, ClientData, Product, Question, QuoteInput, RateClass } from '../shared/types.ts';
+import { emptyDetails, type ClientDetails } from '../shared/details.ts';
+import { emptyEntry, groupOf, type HealthHistory } from '../shared/health.ts';
 
 export interface ConditionDraft {
   categoryId: number;
@@ -36,6 +38,8 @@ export interface Draft {
   rateClass: string;
   billing: string;
   medications: string[];
+  /** What the carrier's application asks beyond the quote. */
+  details: ClientDetails;
 }
 
 export const emptyDraft: Draft = {
@@ -62,6 +66,7 @@ export const emptyDraft: Draft = {
   rateClass: '',
   billing: '',
   medications: [],
+  details: emptyDetails,
 };
 
 export const PRODUCTS: [Product, string][] = [
@@ -95,6 +100,7 @@ export function fromClientData(data: ClientData): Draft {
   return {
     ...emptyDraft,
     ...data,
+    details: { ...emptyDetails, ...data.details },
     conditions: data.conditions.map((c) => ({
       categoryId: c.categoryId,
       name: c.name,
@@ -102,6 +108,29 @@ export function fromClientData(data: ClientData): Draft {
       answers: Object.fromEntries(Object.entries(c.answers).map(([id, value]) => [Number(id), value])),
     })),
   };
+}
+
+/**
+ * The health history with what was already said in the health section filled in,
+ * so a condition added for the quote counts as a yes and is not asked twice.
+ */
+export function healthHistory(d: Draft): HealthHistory {
+  const history = { ...d.details.health };
+  for (const c of d.conditions) {
+    const group = groupOf(c.name);
+    if (!group) continue;
+    const before = { ...emptyEntry, ...history[group] };
+    const asked = c.questions?.find((q) => q.tag === 'last_date_of_treatment');
+    const last = asked ? c.answers[asked.id] : undefined;
+    const names = before.what.split(', ').filter(Boolean);
+    history[group] = {
+      ...before,
+      had: 'yes',
+      what: names.some((n) => n.toLowerCase() === c.name.toLowerCase()) ? before.what : [...names, c.name].join(', ').slice(0, 300),
+      treated: before.treated || (typeof last === 'string' ? last.slice(0, 7) : ''),
+    };
+  }
+  return history;
 }
 
 export const clientName = (d: { firstName: string; lastName: string }) => `${d.firstName} ${d.lastName}`.trim();

@@ -1,6 +1,7 @@
 // Asks an AI model what a carrier's question means, and nothing else.
 // It gets the wording and the choices, never a client's details. It has no tools and cannot see, fill or submit a page.
-// It picks from a fixed list, code checks every answer, and an agent still confirms it before anything is filled.
+// It picks from a fixed list and code checks every pick. What it was sure of is filled and shown to the agent to check;
+// the values always come from the client's saved answers, never from the AI.
 // A low-cost model goes first. Only the questions it is unsure about go to the stronger one.
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
@@ -77,6 +78,7 @@ ${TOPICS.map((t) => `- ${t}: ${topicLabel(t)}`).join('\n')}
 How to choose:
 - The personal topics (firstName, dob, sex, state, age, height, weight, tobacco and so on) mean the proposed insured. If the question is about a beneficiary, owner, payor, doctor or agent, use that person's topic instead.
 - coverage is the amount being applied for now. An amount on a policy the client already has is existingAmount.
+- existingInsurance is whether the client has life insurance or annuities now. notOwned is about policies on the client's life that someone else owns, or that were sold. replacement is whether this policy replaces one.
 - heightTotal is one box for the whole height. heightFeet and heightInches are separate boxes.
 - Any question about medical history, conditions, treatment, medicines, care, drugs or alcohol is health. Plain tobacco or nicotine use is tobacco.
 - Use other when no topic fits.

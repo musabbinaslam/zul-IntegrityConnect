@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Practice form 4: existing insurance, contact and beneficiaries (practice, not a real carrier)</title>
+    <style>
+      body { font: 15px/1.5 system-ui, sans-serif; max-width: 760px; margin: 32px auto; padding: 0 16px; color: #1b1b1b; }
+      .note { background: #fff4d6; padding: 10px 14px; border-radius: 6px; }
+      h2 { margin: 28px 0 8px; font-size: 18px; border-bottom: 1px solid #c9c9c9; }
+      .q { margin: 12px 0; } .q > div:first-child, .q > label:first-child { display: block; margin-bottom: 4px; }
+      input:not([type="radio"]):not([type="checkbox"]), select { min-height: 34px; padding: 0 8px; font: inherit; }
+      table { border-collapse: collapse; } td, th { padding: 6px 10px 6px 0; text-align: left; vertical-align: top; }
+      .drop { min-width: 220px; min-height: 34px; text-align: left; background: #fff; border: 1px solid #888; border-radius: 4px; font: inherit; padding: 0 10px; }
+      [role="listbox"] { list-style: none; margin: 0; padding: 4px; border: 1px solid #888; width: 220px; } [role="option"] { padding: 4px 8px; cursor: pointer; }
+      button { font: inherit; }
+      .grp { display: inline-flex; margin: 10px 0 26px; } .opt span { display: inline-block; padding: 10px 22px; border: 1px solid #999; } .opt input { position: absolute; opacity: 0; } .opt input:checked + span { background: #0067b1; color: #fff; }
+    </style>
+  </head>
+  <body>
+    <h1>Practice form 4</h1>
+    <p class="note">Made up. The Yes and No buttons carry only a code name, as on some real carrier sites. Use made-up clients only. <a href="practice.html">All practice forms</a></p>
+    <form onsubmit="return false">
+      <h2>Existing Insurance and Replacements</h2>
+      <p>If the applicant intends to replace an existing policy, it must be indicated here.</p>
+      <div class="block"><div><div><p><strong>Do you have any existing or pending life insurance or annuities? If yes, please list every policy in the table below.</strong></p></div></div>
+        <div><div><div class="grp" role="radiogroup" aria-label="current_ins">
+          <label class="opt"><input type="radio" name="current_ins" value="1" /><span>Yes</span></label>
+          <label class="opt"><input type="radio" name="current_ins" value="0" /><span>No</span></label></div></div></div></div>
+      <div id="held" hidden>
+      <h3>Existing policies</h3>
+      <div class="q"><label for="ec">Company</label><input id="ec" name="ec" /></div>
+      <div class="q"><label for="ea">Amount</label><input id="ea" name="ea" /></div>
+      <div class="q"><label for="en">Policy number</label><input id="en" name="en" /></div>
+      </div>
+      <div class="block"><div><div><p><strong>Are there any life insurance policies on your life that you do not own, including any that you have sold or settled?</strong></p></div></div>
+        <div><div><div class="grp" role="radiogroup" aria-label="current_ins_not_owned">
+          <label class="opt"><input type="radio" name="current_ins_not_owned" value="1" /><span>Yes</span></label>
+          <label class="opt"><input type="radio" name="current_ins_not_owned" value="0" /><span>No</span></label></div></div></div></div>
+      <div class="block"><div><div><p><strong>Will this policy replace or change any existing life insurance or annuity?</strong></p></div></div>
+        <div><div><div class="grp" role="radiogroup" aria-label="repl">
+          <label class="opt"><input type="radio" name="repl" value="1" /><span>Yes</span></label>
+          <label class="opt"><input type="radio" name="repl" value="0" /><span>No</span></label></div></div></div></div>
+      <div class="block"><div><div><p><strong>[To be completed by the Producer] Does the Proposed Insured have existing life insurance policies or annuity contracts with the company or any other company?</strong></p></div></div>
+        <div><div><div class="grp" role="radiogroup" aria-label="current_ins_agent">
+          <label class="opt"><input type="radio" name="current_ins_agent" value="1" /><span>Yes</span></label>
+          <label class="opt"><input type="radio" name="current_ins_agent" value="0" /><span>No</span></label></div></div></div></div>
+      <h2>Contact details</h2>
+      <div class="q"><label for="ph">Phone number</label><input id="ph" name="ph" type="tel" maxlength="10" /></div>
+      <div class="q"><label for="em">Email address</label><input id="em" name="em" type="email" /></div>
+      <div class="q"><label for="ad">Street address</label><input id="ad" name="ad" /></div>
+      <div class="q"><label for="ci">City</label><input id="ci" name="ci" /></div>
+      <div class="q"><label for="zp">ZIP code</label><input id="zp" name="zp" /></div>
+      <div class="q"><label for="bs">State of birth</label><select id="bs" name="bs"><option value="">Select</option><option value="OK">Oklahoma</option><option value="TX">Texas</option></select></div>
+      <div class="block"><div><div><p><strong>Are you a U.S. citizen?</strong></p></div></div>
+        <div><div><div class="grp" role="radiogroup" aria-label="ctz">
+          <label class="opt"><input type="radio" name="ctz" value="1" /><span>Yes</span></label>
+          <label class="opt"><input type="radio" name="ctz" value="0" /><span>No</span></label></div></div></div></div>
+      <h2>Primary beneficiary</h2>
+      <div class="q"><label for="b1f">First name</label><input id="b1f" name="b1f" /></div>
+      <div class="q"><label for="b1l">Last name</label><input id="b1l" name="b1l" /></div>
+      <div class="q"><label for="b1r">Relationship to insured</label><select id="b1r" name="b1r"><option value="">Select</option><option>Husband/Wife</option><option>Child</option><option>Parent</option><option>Other</option></select></div>
+      <div class="q"><label for="b1d">Date of birth</label><input id="b1d" name="b1d" placeholder="MM/DD/YYYY" /></div>
+      <div class="q"><label for="b1s">Share %</label><input id="b1s" name="b1s" /></div>
+      <div class="q"><label for="b2f">First name</label><input id="b2f" name="b2f" /></div>
+      <div class="q"><label for="b2l">Last name</label><input id="b2l" name="b2l" /></div>
+      <div class="q"><label for="b2r">Relationship to insured</label><select id="b2r" name="b2r"><option value="">Select</option><option>Husband/Wife</option><option>Child</option><option>Parent</option><option>Other</option></select></div>
+      <div class="q"><label for="b2d">Date of birth</label><input id="b2d" name="b2d" placeholder="MM/DD/YYYY" /></div>
+      <div class="q"><label for="b2s">Share %</label><input id="b2s" name="b2s" /></div>
+      <h2>Payment</h2>
+      <div class="q"><label for="pf">Payment frequency</label><select id="pf" name="pf"><option value="">Select</option><option>Annually</option><option>Monthly</option></select></div>
+      <div class="q"><label for="pd">Preferred draft day</label><select id="pd" name="pd"><option value="">Select</option><option>1st</option><option>3rd</option><option>15th</option></select></div>
+      <div class="q"><label for="ssn">Social Security number</label><input id="ssn" name="ssn" /></div>
+      <button type="submit">Continue</button>
+    </form>
+    <script>
+      document.querySelectorAll('[name=current_ins]').forEach((r) => r.addEventListener('change', () => { document.getElementById('held').hidden = r.value !== '1'; }));
+    </script>
+  </body>
+</html>

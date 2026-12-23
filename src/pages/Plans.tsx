@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { BILLING, type AgentSettings, type Benefit, type Handoff, type PayMode, type Plan, type PlanDetails, type QuoteResult } from '../../shared/types.ts';
 import { getPlanDetails, getSettings, saveSettings } from '../api.ts';
 import { bestOf, NO_FILTERS, passes, sortPlans, stepAmount, type Filters, type Sort, type View } from '../planFilters.ts';
-import { draftAge, money, PRODUCTS, quoteTarget, STATES, toInput, type Draft } from '../form.ts';
+import { missingDetails } from '../../shared/details.ts';
+import { draftAge, healthHistory, money, PRODUCTS, quoteTarget, STATES, toInput, type Draft } from '../form.ts';
 
 const PAY: [PayMode, string, string][] = [
   ['month', 'Monthly', 'a month'],
@@ -148,6 +149,9 @@ export function Plans({ draft, result, onEdit, onRequote, notice, onApply }: {
   const product = PRODUCTS.find(([value]) => value === draft.product)![1];
   const [applied, setApplied] = useState<{ plan: Plan; extension: boolean; tracked: string | null } | null>(null);
 
+  const application = { ...draft.details, zip: draft.details.zip || draft.zip, health: healthHistory(draft) };
+  const missing = missingDetails(application);
+
   function apply(plan: Plan) {
     const input = toInput(draft);
     const client: Handoff = {
@@ -162,6 +166,8 @@ export function Plans({ draft, result, onEdit, onRequote, notice, onApply }: {
       weightLb: input.weightLb ?? 0,
       coverage: plan.faceValue ?? input.coverage,
       plan: { carrier: plan.carrier, name: plan.name },
+      payEvery: pay,
+      details: application,
     };
     // The extension marks our page when it is installed and listens for this message.
     const extension = document.documentElement.hasAttribute('data-quote-autofill');
@@ -238,6 +244,7 @@ export function Plans({ draft, result, onEdit, onRequote, notice, onApply }: {
               ? `${name || 'This client'} is ready in the autofill extension. ${applied.plan.portalUrl ? `${applied.plan.carrier}'s agent site opened in a new tab: sign in` : `Open ${applied.plan.carrier}'s agent site, sign in`}, go to the application page, then click the Quote Autofill icon and choose "Fill this page".`
               : `The autofill extension was not found in this browser, so nothing will be filled in for you.${applied.plan.portalUrl ? ` ${applied.plan.carrier}'s agent site opened in a new tab.` : ''} Install the extension, reload this page and click Apply again.`}
             {applied.tracked && ` ${applied.tracked}`}
+            {applied.extension && missing.length > 0 && ` Still empty on your form, so you would type them yourself: ${missing.join(', ')}. To have them filled, add them under Edit answers, see plans and click Apply again.`}
           </p>
         )}
       </div>

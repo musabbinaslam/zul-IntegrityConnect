@@ -15,6 +15,8 @@ export interface Stored {
   client: Handoff;
   at: number;
   answers: Record<string, Answered>;
+  /** The popup's last review list. */
+  review?: unknown;
 }
 
 async function held(): Promise<Stored | null> {
@@ -61,7 +63,12 @@ async function handle(message: Record<string, unknown>, tab: number | undefined)
     }
     case 'get': {
       const stored = await held();
-      return { client: stored?.client ?? null, answers: stored?.answers ?? {} };
+      return { client: stored?.client ?? null, answers: stored?.answers ?? {}, review: stored?.review ?? null };
+    }
+    case 'review': {
+      const stored = await held();
+      if (stored) await chrome.storage.session.set({ handoff: { ...stored, review: message.review } });
+      return { ok: Boolean(stored) };
     }
     case 'answered': {
       const stored = await held();

@@ -518,3 +518,22 @@ table.funnel tr:hover { background: none; }
   .menu { animation: drop 140ms ease-out both; }
   .plan-rows { transition: opacity 150ms; }
 }
+
+/* ---- Quote form: what the application asks ---- */
+.part { border-top: 1px solid var(--line); }
+.part summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; font-weight: 600; list-style: none; cursor: pointer; }
+.part summary::-webkit-details-marker { display: none; }
+.part summary span:first-child::before { content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 12px 2px 2px; border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.part[open] summary span:first-child::before { transform: rotate(135deg); }
+.part-body { display: flex; flex-direction: column; gap: 16px; padding: 4px 0 20px; }
+.part fieldset.condition { margin: 0; min-width: 0; }
+.start-btn { align-self: flex-start; }
+.health-item { padding: 12px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; }
+.health-item > fieldset.plain { display: grid; }
+.health-item > fieldset.plain .seg { flex-wrap: nowrap; }
+.health-item > fieldset.plain .seg label { flex: 0 0 72px; }
+@media (min-width: 641px) {
+  .health-item > fieldset.plain > legend { float: left; margin: 12px 0 0; }
+  .health-item > fieldset.plain { display: block; }
+  .health-item > fieldset.plain .seg { float: right; }
+}

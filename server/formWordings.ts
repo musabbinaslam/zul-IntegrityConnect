@@ -1,5 +1,5 @@
 // Common wordings of simple questions, taken from comparing 15 carriers' public final expense applications.
-// They are a starting point only: an agent confirms each one the first time it is met on a live page.
+// They are a starting point only: the first time one is met on a live page, the agent is asked to check it.
 // Health questions are left out on purpose, because their exact time periods and exceptions decide the answer.
 import { plain, type Topic } from '../shared/questions.ts';
 

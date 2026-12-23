@@ -1,4 +1,5 @@
 // Checks a client sent by the browser before it is stored. Unknown fields are dropped.
+import { parseDetails } from '../shared/details.ts';
 import type { AnswerValue, ClientBody, ClientData, LastQuote, SavedCondition } from '../shared/types.ts';
 
 const text = (value: unknown, max: number): string | null =>
@@ -94,6 +95,12 @@ export function parseClientBody(body: unknown): ClientBody | string {
   if (d.medications !== undefined) {
     if (!Array.isArray(d.medications) || d.medications.length > 30 || d.medications.some((m) => !text(m, 200))) return 'The medications are not valid.';
     more.medications = d.medications as string[];
+  }
+
+  if (d.details !== undefined) {
+    const details = parseDetails(d.details);
+    if (!details) return 'The application details are not valid.';
+    more.details = details;
   }
 
   const data = { ...strings, sex, tobacco, conditions, ...more } as ClientData;

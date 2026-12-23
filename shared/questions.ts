@@ -15,12 +15,12 @@ export interface PageQuestion {
   rule: Key | null;
 }
 
-/** Things carriers ask that the app does not hand over yet. Naming them still saves an AI call next time. */
+/** What carriers ask beyond the quote. Most are answered from the application details; see details.ts. */
 export const OTHER_TOPICS = {
   middleName: 'Middle name', email: 'Email', phone: 'Phone', address: 'Street address or city', zip: 'ZIP code',
   birthplace: 'Place of birth', citizenship: 'Citizenship', maritalStatus: 'Marital status', occupation: 'Occupation or income',
   beneficiary: 'Beneficiary', backupBeneficiary: 'Backup beneficiary', owner: 'Policy owner', payor: 'Person who pays',
-  existingInsurance: 'Has existing insurance', replacement: 'Replaces existing insurance',
+  existingInsurance: 'Has existing insurance', notOwned: 'Policies on the client that someone else owns or bought', replacement: 'Replaces existing insurance',
   existingCompany: 'Existing policy: company', existingAmount: 'Existing policy: amount', existingNumber: 'Existing policy: number',
   existingDate: 'Existing policy: date issued', pendingInsurance: 'Other applications pending',
   paymentFrequency: 'Payment frequency', paymentDay: 'Payment day', riders: 'Extra benefits (riders)',
@@ -50,11 +50,13 @@ export interface HealthMeaning {
 export interface Matched {
   id: string;
   topic: Topic | null;
-  /** confirmed: fill it. suggested: ask the agent first. unknown: nobody knows yet. blocked: never filled. */
+  /** confirmed: fill it. suggested: fill it and ask the agent to check. unknown: nobody knows yet. blocked: never filled. */
   status: 'confirmed' | 'suggested' | 'unknown' | 'blocked';
   source: 'memory' | 'rule' | 'ai' | 'forms' | 'none';
   /** Health questions with the same key ask exactly the same thing. */
   healthKey?: string;
+  /** What a health question asks, when the reading agrees with the words on the page. */
+  health?: HealthMeaning;
 }
 
 export interface MatchResult {

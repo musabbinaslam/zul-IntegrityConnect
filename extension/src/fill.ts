@@ -2,8 +2,8 @@
 // It only fills empty fields, never submits anything, and reports what it did.
 import type { Handoff } from '../../shared/types.ts';
 import { mapFor, type CarrierMap } from './carriers.ts';
-import { periodsIn } from '../../shared/questions.ts';
-import { CUSTOM, OPTION, PLACEHOLDER, describe, nearbyText, visible, type Control } from './dom.ts';
+import { periodsIn, plain } from '../../shared/questions.ts';
+import { CUSTOM, OPTION, PLACEHOLDER, describe, nearbyText, optionLabels, visible, type Control } from './dom.ts';
 import { KEY_LABEL, has, matchKey, pickOption, textValue, tobaccoFits, type FieldInfo, type Key } from './match.ts';
 import { registry, scanPage } from './scan.ts';
 
@@ -27,8 +27,9 @@ function setValue(el: Control, value: string) {
   el.dispatchEvent(new Event('blur', { bubbles: true }));
 }
 
-function mark(el: HTMLElement) {
-  el.style.outline = '2px solid #1f5fd1';
+/** Blue: known. Amber: our best reading, for the agent to check. */
+function mark(el: HTMLElement, check = false) {
+  el.style.outline = `2px solid ${check ? '#c47a00' : '#1f5fd1'}`;
   el.style.outlineOffset = '1px';
 }
 
@@ -42,7 +43,8 @@ function press(el: HTMLElement) {
   el.click();
 }
 
-async function fillCustom(el: HTMLElement, key: Key, client: Handoff): Promise<'filled' | string> {
+type Choice = { value: string; text: string };
+async function fillCustom(el: HTMLElement, pick: (options: Choice[]) => number): Promise<'filled' | string> {
   const before = new Set(document.querySelectorAll(OPTION));
   press(el);
   let options: HTMLElement[] = [];
@@ -57,7 +59,7 @@ async function fillCustom(el: HTMLElement, key: Key, client: Handoff): Promise<'
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   };
   if (options.length === 0) { close(); return 'could not open the list'; }
-  const index = pickOption(key, client, options.map((o) => ({ value: o.getAttribute('data-value') ?? '', text: o.textContent?.trim() ?? '' })));
+  const index = pick(options.map((o) => ({ value: o.getAttribute('data-value') ?? '', text: o.textContent?.trim() ?? '' })));
   if (index === -1) { close(); return 'no matching choice in the list'; }
   press(options[index]);
   await wait(150);
@@ -69,7 +71,7 @@ export const LEAVE = 'leave';
 
 /** The words beside a radio button. */
 const optionText = (r: HTMLInputElement) =>
-  [...(r.labels ?? [])].map((l) => l.textContent ?? '').join(' ').trim() || r.getAttribute('aria-label') || (r.nextSibling?.textContent ?? '').trim();
+  optionLabels(r).map((l) => l.textContent ?? '').join(' ').trim() || r.getAttribute('aria-label') || (r.nextSibling?.textContent ?? '').trim();
 
 /** Why this client's details cannot answer the question, or null when they can. */
 function cannot(key: Key, client: Handoff, asked: string): string | null {
@@ -78,30 +80,70 @@ function cannot(key: Key, client: Handoff, asked: string): string | null {
   return null;
 }
 
-/** Picks Yes or No for a question the agent has just answered in the popup. */
-export function answerYesNo(id: string, answer: 'Yes' | 'No'): boolean {
-  const els = registry.items.get(id) ?? [];
-  const fits = (text: string, value: string) => [text, value].some((t) => new RegExp(answer === 'Yes' ? '^\\s*(yes|y|true)\\s*$' : '^\\s*(no|n|false)\\s*$', 'i').test(t));
-  const first = els[0];
-  if (first instanceof HTMLSelectElement) {
-    const option = [...first.options].find((o) => fits(o.text, ''));
-    if (!option) return false;
-    setValue(first, option.value);
-    mark(first);
-    return true;
+/** The place of the choice that says the same as one of these spellings, the best spelling first. */
+function pickValue(values: string[], options: Choice[]): number {
+  for (const wanted of values.map(plain)) {
+    const index = options.findIndex((o) => plain(o.text) === wanted || (o.value !== '' && plain(o.value) === wanted));
+    if (index !== -1) return index;
   }
-  const radio = (els as HTMLInputElement[]).find((r) => r.type === 'radio' && fits(optionText(r), ''));
-  if (!radio) return false;
-  radio.click();
-  mark((radio.labels?.[0] as HTMLElement | undefined) ?? radio);
-  return radio.checked;
+  // "Yes, I do" and "No (skip to section 4)" still are a yes and a no.
+  return /^(yes|no)$/i.test(values[0]) ? options.findIndex((o) => new RegExp(`^\\s*${values[0]}\\b`, 'i').test(o.text)) : -1;
 }
 
+/** Puts one answer into one question. `replace` changes an answer that is already there. Says "filled", or why not. */
+export async function put(id: string, values: string[], check: boolean, replace = false): Promise<string> {
+  const els = registry.kept.get(id) ?? [];
+  const first = els[0];
+  if (!first?.isConnected) return 'the page has changed, fill it again';
+  if (first instanceof HTMLInputElement && first.type === 'radio') {
+    const radios = els as HTMLInputElement[];
+    if (!replace && radios.some((r) => r.checked)) return 'already answered';
+    const index = pickValue(values, radios.map((r) => ({ value: r.value, text: optionText(r) })));
+    if (index === -1) return 'no matching choice';
+    radios[index].click();
+    if (!radios[index].checked) return 'the page did not take the answer';
+    for (const r of radios) for (const el of [r, ...(r.labels ?? [])]) el.style.outline = '';
+    mark(optionLabels(radios[index])[0] ?? radios[index], check);
+    return 'filled';
+  }
+  if (first instanceof HTMLSelectElement) {
+    if (!replace && first.selectedIndex > 0 && first.value) return 'already has a value';
+    const index = pickValue(values, [...first.options].map((o) => ({ value: o.value, text: o.text })));
+    if (index === -1) return 'no matching choice in the list';
+    setValue(first, first.options[index].value);
+  } else if (first.matches(CUSTOM)) {
+    const outcome = await fillCustom(first, (options) => pickValue(values, options));
+    if (outcome !== 'filled') return outcome;
+  } else {
+    const box = first as HTMLInputElement;
+    if (!replace && box.value.trim()) return 'already has a value';
+    // A date box wants 1965-08-15; a short phone box has no room for dashes.
+    const fits = values.filter((v) => (box.type === 'date' ? /^\d{4}-\d{2}-\d{2}$/.test(v) : box.type === 'number' ? /^[\d.]+$/.test(v) : true) && (box.maxLength <= 0 || v.length <= box.maxLength));
+    if (!fits.length) return 'not sure what format it wants';
+    setValue(box, fits[0]);
+    if (!box.value) return 'the page did not take the answer';
+  }
+  mark(first, check);
+  return 'filled';
+}
+
+/** Empties a field we filled with the wrong thing. Buttons cannot be un-pressed, so those are changed instead. */
+export function clearField(id: string) {
+  const el = registry.kept.get(id)?.[0] ?? null;
+  if (el instanceof HTMLSelectElement) setValue(el, el.options[0]?.value ?? '');
+  else if (el && !el.matches(CUSTOM) && (el as HTMLInputElement).type !== 'radio') setValue(el as Control, '');
+  if (el) el.style.outline = '';
+}
+
+/** Whether these questions are still on the page as we left it. */
+export const alive = (ids: string[]) => ids.some((id) => registry.kept.get(id)?.[0]?.isConnected);
+
 /**
+ * `check` lists the questions whose meaning nobody has confirmed yet; they are filled but marked for checking.
  * `meanings` says what each scanned question asks for. LEAVE means leave it alone; a question it does not list
  * falls back to our own rules. (Not null: Chrome drops null values on the way into the page.)
  */
-export async function fillPage(client: Handoff, meanings: Record<string, Key | typeof LEAVE> = {}, carrierMap: CarrierMap | null = mapFor(location.hostname)): Promise<FillReport> {
+export async function fillPage(client: Handoff, meanings: Record<string, Key | typeof LEAVE> = {}, check: string[] = [], carrierMap: CarrierMap | null = mapFor(location.hostname)): Promise<FillReport> {
   const report: FillReport = { filled: [], skipped: [], ids: [], left: {} };
   const done = new Set<string>();
   const note = (key: Key, filled: boolean, why = '', el?: Element) => {
@@ -143,6 +185,8 @@ export async function fillPage(client: Handoff, meanings: Record<string, Key | t
     }
     for (const selector of carrierMap?.skip ?? []) document.querySelectorAll(selector).forEach((el) => skip.add(el));
   };
+  const unsure = new Set(check);
+  const doubtful = (el: Element) => unsure.has(registry.ids.get(el) ?? '');
   for (let pass = 0; pass < 4; pass++) {
     let changed = false;
     decide();
@@ -172,7 +216,7 @@ export async function fillPage(client: Handoff, meanings: Record<string, Key | t
         if (value === null) { note(key, false, 'not sure what format it wants', el); continue; }
         setValue(el, value);
       }
-      mark(el);
+      mark(el, doubtful(el));
       note(key, true);
       filledId(el, key);
       changed = true;
@@ -194,8 +238,8 @@ export async function fillPage(client: Handoff, meanings: Record<string, Key | t
       if (shown && !PLACEHOLDER.test(shown) && byText !== key) { note(key, false, 'already has a value', el); continue; }
       const missing = cannot(key, client, `${named} ${nearbyText(el)}`);
       if (missing) { note(key, false, missing, el); continue; }
-      const outcome = await fillCustom(el, key, client);
-      if (outcome === 'filled') { mark(el); note(key, true); filledId(el, key); changed = true; }
+      const outcome = await fillCustom(el, (options) => pickOption(key, client, options));
+      if (outcome === 'filled') { mark(el, doubtful(el)); note(key, true); filledId(el, key); changed = true; }
       else note(key, false, outcome, el);
     }
 
@@ -228,7 +272,7 @@ export async function fillPage(client: Handoff, meanings: Record<string, Key | t
       if (index === -1) { note(key, false, 'no matching choice', first); continue; }
       radios[index].click();
       changed = true;
-      mark((radios[index].labels?.[0] as HTMLElement | undefined) ?? radios[index]);
+      mark(optionLabels(radios[index])[0] ?? radios[index], doubtful(first));
       note(key, true);
       filledId(first, key);
     }
@@ -243,4 +287,4 @@ export async function fillPage(client: Handoff, meanings: Record<string, Key | t
 }
 
 // The popup injects this file and then calls these by name.
-Object.assign(globalThis, { __quoteAutofill: fillPage, __quoteScan: scanPage, __quoteAnswer: answerYesNo });
+Object.assign(globalThis, { __quoteAutofill: fillPage, __quoteScan: scanPage, __quotePut: put, __quoteClear: clearField, __quoteAlive: alive });

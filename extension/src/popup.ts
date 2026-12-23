@@ -1,22 +1,40 @@
+import { detailAnswer, detailTopic, isAnswer, isYesNo } from '../../shared/details.ts';
+import { healthAnswer } from '../../shared/health.ts';
 import { TOPICS, isKey, topicLabel, type Matched, type MatchResult, type Topic } from '../../shared/questions.ts';
 import type { Handoff } from '../../shared/types.ts';
 import type { Answered } from './background.ts';
 import type { Capture } from './capture.ts';
 import type { FillReport, LEAVE as Leave } from './fill.ts';
-import { KEY_LABEL, candidates, has, textValue, type Key } from './match.ts';
+import { candidates, has, textValue, type Key } from './match.ts';
 import type { Scanned } from './scan.ts';
 
-/** A question on the page, with where it is and what we think it means. */
+/** A question on the page: where it is, what we think it means, and what became of it. */
 interface Row {
   frame: number;
   host: string;
   q: Scanned;
   m: Matched;
+  /** What was put in, as the agent would read it. */
+  value?: string;
+  /** Why it was put in, or why it was not. */
+  why?: string;
+  /** Filled on our best reading, so the agent should look at it. */
+  check?: boolean;
 }
 interface Injected {
-  __quoteAutofill(client: Handoff, meanings: Record<string, Key | typeof Leave>): Promise<FillReport>;
+  __quoteAutofill(client: Handoff, meanings: Record<string, Key | typeof Leave>, check: string[]): Promise<FillReport>;
   __quoteScan(client: Handoff): Scanned[];
-  __quoteAnswer(id: string, answer: 'Yes' | 'No'): boolean;
+  __quotePut(id: string, values: string[], check: boolean, replace?: boolean): Promise<string>;
+  __quoteClear(id: string): void;
+  __quoteAlive(ids: string[]): boolean;
+}
+/** The review list, kept while the page stays open: clicking on the page closes the popup. */
+interface Kept {
+  tab: number;
+  rows: Row[];
+  counts: typeof counts;
+  platform: string;
+  ai: MatchResult['ai'];
 }
 
 const LEAVE: typeof Leave = 'leave'; // written out so the popup does not bundle the page code
@@ -42,7 +60,6 @@ let tabId = 0;
 let client: Handoff;
 let answers: Record<string, Answered> = {};
 let rows: Row[] = [];
-let report: FillReport = { filled: [], skipped: [], ids: [], left: {} };
 let counts = { memory: 0, rule: 0, ai: 0, fresh: 0 };
 let platform: 'ok' | 'missing' | string = 'ok';
 let ai: MatchResult['ai'] = 'on';
@@ -97,9 +114,9 @@ async function match(found: Omit<Row, 'm'>[]): Promise<Row[]> {
       for (const r of part) {
         const m = byId.get(r.q.id) ?? byRulesOnly(r.q);
         if (m.source === 'memory') counts.memory++;
-        if (m.source === 'rule') counts.rule++;
+        if (m.source === 'rule' || m.source === 'forms') counts.rule++;
         if (m.source === 'ai') counts.ai++;
-        if (m.source === 'none' || m.source === 'forms') counts.fresh++;
+        if (m.source === 'none') counts.fresh++;
         done.push({ ...r, m });
       }
     }
@@ -107,24 +124,57 @@ async function match(found: Omit<Row, 'm'>[]): Promise<Row[]> {
   return done;
 }
 
-/** Fills what is confirmed. Everything else that was read is left alone, so every fill carries all we know about the page. */
+async function put(row: Row, values: string[], check: boolean, replace = false): Promise<string> {
+  const [{ result }] = await chrome.scripting.executeScript({
+    target: target(row.frame),
+    args: [row.q.id, values, check, replace],
+    func: (id, v, c, r) => (globalThis as unknown as Injected).__quotePut(id as string, v as string[], c as boolean, r as boolean),
+  });
+  return result ?? 'could not be filled';
+}
+
+const canSay = (row: Row) => row.q.kind === 'choice' && isYesNo(row.q.options);
+const settledHealth = (row: Row) => (row.m.health && client.details ? healthAnswer(row.m.health, `${row.q.section} ${row.q.label}`, client.details.health) : null);
+
+/** Fills every question we have an answer for. Those whose meaning nobody has confirmed are marked for checking. */
 async function apply() {
-  const frames = new Map<number, Record<string, Key | typeof Leave>>();
+  // The quote's own details go in together, because some fields unlock others.
+  const frames = new Map<number, { meanings: Record<string, Key | typeof Leave>; check: string[] }>();
   for (const { frame, q, m } of rows) {
-    const meanings = frames.get(frame) ?? {};
-    meanings[q.id] = m.status === 'confirmed' && m.topic && isKey(m.topic) ? m.topic : LEAVE;
-    frames.set(frame, meanings);
+    const at = frames.get(frame) ?? { meanings: {}, check: [] };
+    const known = m.topic && isKey(m.topic) && (m.status === 'confirmed' || m.status === 'suggested');
+    at.meanings[q.id] = known ? (m.topic as Key) : LEAVE;
+    if (known && m.status === 'suggested') at.check.push(q.id);
+    frames.set(frame, at);
   }
-  for (const [frame, meanings] of frames) {
+  for (const [frame, { meanings, check }] of frames) {
     const [{ result }] = await chrome.scripting.executeScript({
       target: target(frame),
-      args: [client, meanings],
-      func: (c, k) => (globalThis as unknown as Injected).__quoteAutofill(c as Handoff, k as Record<string, Key | typeof Leave>),
+      args: [client, meanings, check],
+      func: (c, k, u) => (globalThis as unknown as Injected).__quoteAutofill(c as Handoff, k as Record<string, Key | typeof Leave>, u as string[]),
     });
-    if (!result) continue;
-    report.filled.push(...result.filled.filter((x) => !report.filled.includes(x)));
-    for (const [id, why] of Object.entries(result.left)) report.left[`${frame}:${id}`] = why;
-    report.ids.push(...result.ids.map((x) => ({ ...x, id: `${frame}:${x.id}` })));
+    for (const row of rows.filter((r) => r.frame === frame && r.value === undefined)) {
+      const done = result?.ids.find((x) => x.id === row.q.id);
+      if (done) Object.assign(row, { value: valueOf(done.key), why: undefined, check: check.includes(row.q.id) });
+      else if (result?.left[row.q.id]) row.why = result.left[row.q.id];
+    }
+  }
+  // Everything else the agent took down on our form.
+  for (const row of rows) {
+    const { topic, status } = row.m;
+    if (row.value !== undefined || !topic || isKey(topic) || row.q.manual || (status !== 'confirmed' && status !== 'suggested')) continue;
+    if (topic === 'health') {
+      const known = canSay(row) ? settledHealth(row) : null;
+      if (!known) continue;
+      const outcome = await put(row, [known.answer], true);
+      if (outcome === 'filled') Object.assign(row, { value: known.answer, why: known.because, check: true });
+      continue;
+    }
+    const answer = detailAnswer(topic, row.q, client);
+    if (!isAnswer(answer)) { row.why = answer.why; continue; }
+    const outcome = await put(row, answer.values, status === 'suggested');
+    if (outcome === 'filled') Object.assign(row, { value: answer.show, why: undefined, check: status === 'suggested' });
+    else row.why = outcome;
   }
 }
 
@@ -133,7 +183,6 @@ async function fill() {
   button.disabled = true;
   button.textContent = 'Reading the page…';
   rows = [];
-  report = { filled: [], skipped: [], ids: [], left: {} };
   counts = { memory: 0, rule: 0, ai: 0, fresh: 0 };
   ai = 'on';
   platform = 'ok';
@@ -146,16 +195,40 @@ async function fill() {
     for (let round = 0; round < 5; round++) {
       const found = await scan();
       if (found.length === 0) break;
-      const matched = await match(found);
-      rows.push(...matched);
+      rows.push(...await match(found));
       await apply();
+      await new Promise((resolve) => setTimeout(resolve, 300));
     }
     render();
+    await keep();
   } catch {
     $('result').replaceChildren(el('p', { className: 'error', textContent: 'This page cannot be filled. Open the carrier application in a normal tab and try again.' }));
   } finally {
     button.disabled = false;
     button.textContent = 'Fill this page';
+  }
+}
+
+/** In memory only, and gone with the client. */
+const keep = () => send({ type: 'review', review: { tab: tabId, rows, counts, platform, ai } satisfies Kept });
+
+/** Shows the last review again if that page is still open as we left it. */
+async function restore(review: Kept | null) {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!review || !tab?.id || tab.id !== review.tab || review.rows.length === 0) return;
+  try {
+    const { frame } = review.rows[0];
+    const [{ result }] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id, frameIds: [frame] },
+      args: [review.rows.filter((r) => r.frame === frame).map((r) => r.q.id)],
+      func: (ids) => (globalThis as unknown as Partial<Injected>).__quoteAlive?.(ids) ?? false,
+    });
+    if (!result) return;
+    tabId = tab.id;
+    ({ rows, counts, platform, ai } = review);
+    render();
+  } catch {
+    // The page has moved on. The agent fills the new one.
   }
 }
 
@@ -181,7 +254,9 @@ function checkRow(row: Row, guess: Topic | null): HTMLElement {
   const others = el('optgroup', { label: 'You fill it' });
   for (const t of TOPICS) {
     if (t === 'health') continue;
-    (isKey(t) ? ours : others).append(el('option', { value: t, textContent: isKey(t) ? `${topicLabel(t)}: ${valueOf(t)}` : topicLabel(t) }));
+    const answer = isKey(t) ? null : detailAnswer(t, row.q, client);
+    const shown = isKey(t) ? valueOf(t) : answer && isAnswer(answer) ? answer.show : '';
+    (shown ? ours : others).append(el('option', { value: t, textContent: shown ? `${topicLabel(t)}: ${shown}` : topicLabel(t) }));
   }
   pick.append(ours, others);
   pick.value = guess ?? '';
@@ -191,59 +266,99 @@ function checkRow(row: Row, guess: Topic | null): HTMLElement {
     save.disabled = pick.disabled = true;
     const topic = pick.value as Topic;
     const { problem, note } = await teach(row, topic);
-    row.m = { ...row.m, topic, status: 'confirmed' };
-    const before = report.ids.length;
-    if (isKey(topic)) await apply();
-    const done = !isKey(topic) ? 'Remembered. You fill this one.' : report.ids.length > before ? 'Filled and remembered.' : 'Remembered. Fill this one by hand: the field is not empty or the choices do not fit.';
+    Object.assign(row, { m: { ...row.m, topic, status: 'confirmed' }, value: undefined, why: undefined, check: false });
+    await apply();
+    await keep();
+    const done = row.value !== undefined ? 'Filled and remembered.' : `Remembered. Fill this one by hand${row.why ? `: ${row.why}` : ''}.`;
     box.append(el('p', { className: problem ? 'error' : 'ok', textContent: problem ?? note ?? done }));
   });
   box.append(el('div', { className: 'line' }, pick, save));
   return box;
 }
 
-/** Health questions: the agent always answers, even when the same question was answered before. */
+/** Yes and No buttons that mark the page. */
+function yesNoButtons(row: Row, suggested: string | undefined, after: (answer: 'Yes' | 'No') => Promise<void> | void): HTMLElement[] {
+  const state = el('p', { className: 'ok', role: 'status' });
+  const buttons = (['Yes', 'No'] as const).map((answer) => {
+    const button = el('button', { type: 'button', className: suggested === answer ? 'small same' : 'small plain', textContent: answer });
+    button.addEventListener('click', async () => {
+      const outcome = await put(row, [answer], false, true);
+      if (outcome === 'filled') {
+        Object.assign(row, { value: answer, why: undefined, check: false });
+        await after(answer);
+        await keep();
+      }
+      for (const b of buttons) b.className = b === button && outcome === 'filled' ? 'small' : 'small plain';
+      state.className = outcome === 'filled' ? 'ok' : 'error';
+      state.textContent = outcome === 'filled' ? `Marked ${answer} on the page.` : `Could not select it (${outcome}). Answer it on the page.`;
+    });
+    return button;
+  });
+  return [el('div', { className: 'line' }, ...buttons), state];
+}
+
+/** A health question we could not settle from the history: the agent answers. */
 function healthRow(row: Row): HTMLElement {
   const box = el('div', { className: 'row' }, questionText(row));
   const key = row.m.healthKey;
   const before = key ? answers[key] : undefined;
   if (before) box.append(el('p', { className: 'before' }, el('strong', { textContent: `Answered ${before.answer} before` }), ` on ${before.host || 'another page'}: "${short(before.asked)}"`));
-  const state = el('p', { className: 'ok' });
-  const choose = (answer: 'Yes' | 'No') => {
-    const button = el('button', { type: 'button', className: before?.answer === answer ? 'small same' : 'small plain', textContent: answer });
-    button.addEventListener('click', async () => {
-      const [{ result }] = await chrome.scripting.executeScript({
-        target: target(row.frame),
-        args: [row.q.id, answer],
-        func: (id, a) => (globalThis as unknown as Injected).__quoteAnswer(id, a as 'Yes' | 'No'),
-      });
-      if (result && key) {
-        answers[key] = { answer, asked: `${row.q.section} ${row.q.label}`.trim(), host: row.host };
-        await send({ type: 'answered', key, answered: answers[key] });
-      }
-      state.className = result ? 'ok' : 'error';
-      state.textContent = result ? `Marked ${answer} on the page.` : 'Could not select it. Answer it on the page.';
-    });
-    return button;
-  };
-  box.append(el('div', { className: 'line' }, choose('Yes'), choose('No')), state);
+  box.append(...yesNoButtons(row, before?.answer, async (answer) => {
+    if (!key) return;
+    answers[key] = { answer, asked: `${row.q.section} ${row.q.label}`.trim(), host: row.host };
+    await send({ type: 'answered', key, answered: answers[key] });
+  }));
   return box;
 }
 
-const section = (title: string, note: string, body: Node[]) =>
-  el('details', { open: true }, el('summary', {}, title), ...(note ? [el('p', { className: 'muted', textContent: note })] : []), ...body);
+/** The agent's own statement: never filled for them, but we can say what the client told us. */
+function ownRow(row: Row): HTMLElement {
+  const topic = detailTopic(row.q);
+  const answer = topic ? detailAnswer(topic, row.q, client) : null;
+  const known = answer && isAnswer(answer) ? answer.show : undefined;
+  return el('div', { className: 'row' }, questionText(row),
+    ...(known ? [el('p', { className: 'before', textContent: `The client's answer on your form: ${known}` })] : []), ...yesNoButtons(row, known, () => {}));
+}
+
+/** One filled answer with a way to put it right. */
+function filledRow(row: Row): HTMLElement {
+  const what = row.m.topic && row.m.topic !== 'health' ? topicLabel(row.m.topic) : 'Health';
+  const box = el('div', { className: 'row' });
+  const answer = el('div', { className: 'line' }, el('span', { className: 'grow' }, el('strong', { textContent: row.value ?? '' }), ` ${what}`));
+  if (row.check) box.append(questionText(row));
+  const change = el('button', { type: 'button', className: 'link', textContent: 'Change', ariaLabel: `Change ${what}` });
+  change.addEventListener('click', async () => {
+    change.remove();
+    if (canSay(row)) return void box.append(...yesNoButtons(row, undefined, () => {}));
+    await chrome.scripting.executeScript({ target: target(row.frame), args: [row.q.id], func: (id) => (globalThis as unknown as Injected).__quoteClear(id) });
+    if (platform === 'ok') box.append(el('p', { className: 'muted', textContent: 'Cleared. Type the right answer on the page, or say what it really asks for:' }), checkRow(row, null));
+    else box.append(el('p', { className: 'muted', textContent: 'Cleared. Type the right answer on the page.' }));
+  });
+  answer.append(change);
+  box.append(answer);
+  if (row.m.topic === 'health' && row.why) box.append(el('p', { className: 'muted', textContent: `From your form: ${row.why}` }));
+  return box;
+}
+
+const section = (title: string, note: string, body: Node[], open = true) =>
+  el('details', { open }, el('summary', {}, title), ...(note ? [el('p', { className: 'muted', textContent: note })] : []), ...body);
 const list = (items: string[]) => el('ul', {}, ...items.map((t) => el('li', { textContent: t })));
 
 function render() {
   const out: Node[] = [];
-  const at = new Map(rows.map((r) => [`${r.frame}:${r.q.id}`, r]));
-  const canAnswer = (r: Row) => r.q.kind === 'choice' && r.q.options.some((o) => /^y(es)?$/i.test(o)) && r.q.options.some((o) => /^no?$/i.test(o));
-
-  const health = rows.filter((r) => r.m.topic === 'health' && canAnswer(r));
-  const check = rows.filter((r) => r.m.status === 'suggested' && r.m.topic && isKey(r.m.topic));
-  const fresh = rows.filter((r) => r.m.status === 'unknown' && !r.q.manual);
-  const yours = [...new Set(rows.filter((r) => r.m.topic && !isKey(r.m.topic) && !health.includes(r) && !fresh.includes(r)).map((r) => `${topicLabel(r.m.topic!)}: ${short(r.q.label, 70)}`))];
-  yours.push(...rows.filter((r) => r.q.manual && !r.q.blocked).map((r) => `Tick yourself: ${short(r.q.label, 70)}`));
-  const never = [...new Set(rows.filter((r) => r.m.status === 'blocked').map((r) => short(r.q.label, 70)))];
+  const filled = rows.filter((r) => r.value !== undefined);
+  const check = filled.filter((r) => r.check);
+  const sure = filled.filter((r) => !r.check);
+  const rest = rows.filter((r) => r.value === undefined);
+  const blocked = rest.filter((r) => r.m.status === 'blocked');
+  const own = blocked.filter((r) => canSay(r) && detailTopic(r.q));
+  const health = rest.filter((r) => r.m.topic === 'health' && canSay(r));
+  const fresh = rest.filter((r) => r.m.status === 'unknown' && !r.q.manual);
+  // Anything we know the meaning of but could not fill is named with the reason, so no blank goes unnoticed.
+  const left = rest.filter((r) => !blocked.includes(r) && !health.includes(r) && !fresh.includes(r))
+    .filter((r) => !r.q.already)
+    .map((r) => (r.q.manual ? `Tick yourself: ${short(r.q.label, 90)}` : `${short(r.q.label, 90)}: ${r.why ?? 'left to you'}`));
+  const never = [...new Set(blocked.filter((r) => !own.includes(r)).map((r) => short(r.q.label, 70)))];
 
   if (platform !== 'ok') {
     out.push(el('p', { className: 'error', textContent: platform === 'missing'
@@ -252,31 +367,30 @@ function render() {
   }
   if (rows.length === 0) out.push(el('p', { className: 'error', textContent: 'No unanswered questions were found. Make sure the application form is open.' }));
 
-  if (report.ids.length > 0) {
-    out.push(section(`Filled ${report.ids.length}`, 'Check every field before you submit.', report.ids.map(({ id, key }) => {
-      const line = el('div', { className: 'line' }, el('span', { className: 'grow', textContent: `${KEY_LABEL[key]}: ${valueOf(key)}` }));
-      const row = at.get(id);
-      if (row && platform === 'ok') {
-        const wrong = el('button', { type: 'button', className: 'link', textContent: 'Wrong?', ariaLabel: `${KEY_LABEL[key]} is wrong` });
-        wrong.addEventListener('click', () => {
-          wrong.remove();
-          line.after(el('p', { className: 'muted', textContent: 'Clear it on the page, then say what it really asks for:' }), checkRow(row, null));
-        });
-        line.append(wrong);
-      }
-      return line;
-    })));
+  for (const r of rest.filter((x) => x.q.already)) {
+    out.push(el('p', { className: 'error', textContent: `"${short(r.q.label, 60)}" already says ${r.q.already} on the page, but the client wants ${valueOf('coverage')}. Change it there.` }));
   }
-  if (check.length > 0) out.push(section(`Confirm ${check.length}`, 'New wording. Confirm once and every agent has it from then on.', check.map((r) => checkRow(r, r.m.topic))));
-  if (health.length > 0) out.push(section(`Health, you answer: ${health.length}`, 'Read each one to the client. An earlier answer is offered only when the condition, time period and exceptions are the same.', health.map(healthRow)));
+  if (check.length > 0) {
+    const right = el('button', { type: 'button', className: 'small', textContent: check.length === 1 ? 'It is right' : 'The rest are right' });
+    right.addEventListener('click', async () => {
+      right.disabled = true;
+      let problem: string | undefined;
+      for (const row of check.filter((r) => r.value !== undefined && r.check)) {
+        // Health answers are the client's own, so approving one teaches nothing about the question.
+        if (row.m.topic && row.m.topic !== 'health') problem = (await teach(row, row.m.topic)).problem ?? problem;
+        Object.assign(row, { check: false, m: { ...row.m, status: 'confirmed' } });
+      }
+      await keep();
+      render();
+      if (problem) $('result').prepend(el('p', { className: 'error', textContent: problem }));
+    });
+    out.push(section(`Check ${check.length}`, 'Filled from your form, outlined in amber on the page. Change any that is wrong.', [...check.map(filledRow), right]));
+  }
+  if (health.length > 0) out.push(section(`Health, you answer: ${health.length}`, 'Your health history does not settle these. Read each one to the client.', health.map(healthRow)));
+  if (own.length > 0) out.push(section(`Your statement as the agent: ${own.length}`, 'The carrier asks you, not the client, so you choose.', own.map(ownRow)));
+  if (left.length > 0) out.push(section(`Not filled: ${left.length}`, left.some((t) => t.endsWith('on your form')) ? 'To fill the missing ones, add them under Edit answers on the platform and click Apply again.' : '', [list(left)]));
   if (fresh.length > 0) out.push(section(`New to us: ${fresh.length}`, 'Fill these on the page. Say what one asks for and it is known next time.', fresh.map((r) => checkRow(r, null))));
-  // Anything we know the meaning of but could not fill is named with the reason, so no blank goes unnoticed.
-  const filledIds = new Set(report.ids.map((x) => x.id));
-  const missed = rows
-    .filter((r) => r.m.status === 'confirmed' && r.m.topic && isKey(r.m.topic) && !filledIds.has(`${r.frame}:${r.q.id}`))
-    .map((r) => `${short(r.q.label, 90)}: ${report.left[`${r.frame}:${r.q.id}`] ?? 'could not be filled'}`);
-  const left = [...missed, ...yours];
-  if (left.length > 0) out.push(section(`You fill: ${left.length}`, '', [list(left)]));
+  if (sure.length > 0) out.push(section(`Filled ${sure.length}`, 'Look them over before you submit.', sure.map(filledRow), check.length === 0));
   if (never.length > 0) out.push(section(`Never filled: ${never.length}`, 'Always left to you and the client.', [list(never)]));
 
   if (platform === 'ok' && rows.length > 0) {
@@ -312,11 +426,12 @@ async function capture() {
 }
 $('capture').addEventListener('click', capture);
 
-send<{ client: Handoff | null; answers: Record<string, Answered> }>({ type: 'get' }).then((held) => {
+send<{ client: Handoff | null; answers: Record<string, Answered>; review: Kept | null }>({ type: 'get' }).then((held) => {
   show(held?.client ?? null);
   if (!held?.client) return;
   client = held.client;
   answers = held.answers;
+  void restore(held.review);
   $('fill').addEventListener('click', fill);
   $('clear').addEventListener('click', () => send({ type: 'clear' }).then(() => show(null)));
 });

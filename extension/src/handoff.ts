@@ -1,5 +1,6 @@
 // Checks the client the platform hands over before it is kept.
-import type { Handoff } from '../../shared/types.ts';
+import { parseDetails } from '../../shared/details.ts';
+import type { Handoff, PayMode } from '../../shared/types.ts';
 
 const isText = (v: unknown, max: number) => typeof v === 'string' && v.length <= max;
 
@@ -16,13 +17,16 @@ export function parseHandoff(raw: unknown): Handoff | null {
     (c.sex === 'M' || c.sex === 'F') && typeof c.tobacco === 'boolean' &&
     Number.isFinite(c.heightIn) && Number.isFinite(c.weightLb) && Number.isFinite(c.coverage) &&
     (plan === null || (typeof plan === 'object' && isText(plan.carrier, 200) && isText(plan.name, 200)));
-  if (!ok) return null;
+  const details = c.details === undefined ? undefined : parseDetails(c.details);
+  if (!ok || details === null) return null;
+  const payEvery = (['month', 'quarter', 'semiannual', 'annual'] as PayMode[]).find((mode) => mode === c.payEvery);
   return {
     firstName: c.firstName as string, lastName: c.lastName as string, dob: c.dob as string,
     ...(hasDob ? {} : { age: c.age as number }), state: c.state as string,
     sex: c.sex as 'M' | 'F', tobacco: c.tobacco as boolean, heightIn: c.heightIn as number,
     weightLb: c.weightLb as number, coverage: c.coverage as number,
     plan: plan ? { carrier: plan.carrier as string, name: plan.name as string } : null,
+    ...(payEvery ? { payEvery } : {}), ...(details ? { details } : {}),
   };
 }
 

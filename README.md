@@ -95,9 +95,10 @@ Before using it with the deployed platform, replace `https://your-platform-domai
 
 How it behaves:
 
-- It fills name, date of birth, age, state, sex, tobacco, height, weight, coverage amount and product.
-- It only fills empty fields, never submits, and lists what it filled, what needs a yes from the agent and what it left alone.
-- It never touches Social Security numbers, bank or card details, signatures, sign-ins, authorisations or the producer's own statements. Those are recognised in code and are not sent to the server or the AI.
+- It fills the quote's own details (name, date of birth, age, state, sex, tobacco, height, weight, coverage, product) and what is under **For the application** on the quote form: contact, birthplace, citizenship, beneficiaries, owner, existing insurance, replacement, payment day and health history (`shared/details.ts`).
+- It fills first and the agent checks after. Known fields get a blue outline. Best readings get an amber one and are listed under **Check**, with **Change** beside each and **The rest are right** below.
+- It only fills empty fields, never submits, and lists what it filled, what to check and what it left alone, with the reason. An answer missing from the form is left blank, never guessed.
+- It never touches Social Security numbers, bank or card details, signatures, sign-ins, authorisations or the producer's own statements. For a producer question about existing insurance it shows what the client said and the agent picks the answer. These questions are recognised in code and are not sent to the server or the AI.
 - It can only read a carrier page at the moment the agent clicks **Fill this page** on that tab. It has no standing access to any carrier site and never sees carrier logins.
 - The client is held in memory only, for at most two hours, and is wiped when the browser closes or the agent clicks **Clear this client**. A new client replaces the old one, and one that cannot be read clears it.
 - A quote made by age has no date of birth, so that is left for the agent. The tobacco answer covers the last 12 months, so a question about another period is left too unless that answer settles it.
@@ -108,14 +109,14 @@ For each unanswered question on the page, the cheapest way that works is used:
 
 1. **Memory.** The same wording, heading and choices were confirmed before. Filled, no AI.
 2. **Our rules** (`extension/src/match.ts`). "Desired coverage" is the coverage amount. Filled, no AI.
-3. **Not confirmed yet.** Seen before, seen under another heading, or a common wording from 15 carriers' public applications (`server/formWordings.ts`). The agent confirms it once.
-4. **AI** (`server/ai.ts`). A low-cost model reads the question; only what it is unsure about goes to a stronger one. The answer is saved, so the same question is not paid for again, and the agent confirms it before anything is filled.
+3. **Not confirmed yet.** Seen before, seen under another heading, or a common wording from 15 carriers' public applications (`server/formWordings.ts`). Filled and marked for checking until an agent approves it.
+4. **AI** (`server/ai.ts`). A low-cost model reads the question; only what it is unsure about goes to a stronger one. The answer is saved, so the same question is not paid for again, and the field is filled and marked for checking.
 
-What an agent confirms is shared with every agent. **Wrong?** beside a filled field corrects it, and two agents who disagree put it back to "ask first". If a carrier changes a page, only the changed questions count as new.
+What an agent confirms is shared with every agent. **Change** beside a filled field corrects it, and two agents who disagree put it back to "check". If a carrier changes a page, only the changed questions count as new.
 
 The memory (`questions` in Firestore, `.cache/questions.json` in local mode) holds what a question *means*, never a client's answer. The client's name, and anything that looks like a date, phone number, email or long number, is taken out of a question before it leaves the page.
 
-**Health questions** are always answered by the agent, in the popup. The answer is kept with the held client. When another page asks the same thing, the earlier answer is shown next to it, but only if the conditions, the time period, what happened and every exception are the same. The time period the AI reports is checked against the words on the page. Without the AI, only identical wording counts as the same.
+**Health questions** are worked out from the health history and its dates (`shared/health.ts`), for the period each carrier asks about, and always marked for checking. If any condition was not asked about, a date is missing, or the question has an exception that could matter, nothing is filled and the agent answers in the popup. That answer is kept with the held client. When another page asks the same thing, the earlier answer is shown next to it, but only if the conditions, the time period, what happened and every exception are the same. The time period the AI reports is checked against the words on the page. Without the AI, only identical wording counts as the same.
 
 The extension has no sign-in of its own. It asks through the open platform tab, so keep that tab open and signed in. Without it only our rules are used.
 
@@ -135,7 +136,7 @@ The AI has one job, and code holds it to that:
 - A name, date or amount is refused as the meaning of a yes/no question.
 - For health questions, the time period and every exception it reports must be in the question's own words, or the reading is not used to match other questions.
 - An answer it is unsure of is not shown as a guess. The agent is asked instead.
-- Nothing it says is filled until an agent confirms it.
+- It only says what a question means. The value filled in always comes from the client's saved answers, and the agent is asked to check it.
 
 ### Admin
 

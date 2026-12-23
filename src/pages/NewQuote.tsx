@@ -1,7 +1,10 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { BILLING, COVERAGE_TYPES, RATE_CLASSES, TERM_YEARS, type AnswerValue, type Condition, type Product, type Question } from '../../shared/types.ts';
 import { getQuestions, medicationConditions, searchConditions, searchMedications, zipLookup } from '../api.ts';
-import { COVERAGE_PRESETS, draftAge, PRODUCTS, quoteTarget, STATES, validate, type ConditionDraft, type Draft, type Errors } from '../form.ts';
+import { COVERAGE_PRESETS, draftAge, healthHistory, PRODUCTS, quoteTarget, STATES, validate, type ConditionDraft, type Draft, type Errors } from '../form.ts';
+
+import { missingDetails } from '../../shared/details.ts';
+import { ApplicationDetails } from './ApplicationDetails.tsx';
 
 interface Props {
   draft: Draft;
@@ -51,6 +54,7 @@ export function NewQuote({ draft, onChange, onSubmit, onSaveDraft, busy, error, 
   }
 
   const presets = COVERAGE_PRESETS[draft.product];
+  const toApply = missingDetails({ ...draft.details, health: healthHistory(draft) }).length;
   const customCoverage = !presets.includes(draft.coverage);
 
   return (
@@ -220,6 +224,8 @@ export function NewQuote({ draft, onChange, onSubmit, onSaveDraft, busy, error, 
               onAddCondition={addCondition}
             />
           </section>
+
+          <ApplicationDetails draft={draft} onChange={onChange} />
         </div>
 
         <aside className="card pad side-col">
@@ -231,6 +237,7 @@ export function NewQuote({ draft, onChange, onSubmit, onSaveDraft, busy, error, 
             <Row k="Tobacco" v={draft.tobacco ? (draft.tobacco === 'yes' ? 'Yes' : 'No') : 'Not entered'} />
             <Row k={draft.quoteBy === 'premium' ? 'Budget' : 'Coverage'} v={quoteTarget(draft)} />
             <Row k="Health" v={draft.conditions.length === 0 ? 'No conditions' : `${draft.conditions.length} condition${draft.conditions.length > 1 ? 's' : ''}`} />
+            <Row k="Application" v={toApply === 0 ? 'Complete' : `${toApply} to answer`} />
             {draft.medications.length > 0 && <Row k="Medications" v={String(draft.medications.length)} />}
           </dl>
           <button className="btn primary wide" type="submit" disabled={busy !== null}>

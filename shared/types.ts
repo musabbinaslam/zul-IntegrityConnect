@@ -1,4 +1,5 @@
 // Shapes shared by the server and the browser.
+import type { ClientDetails } from './details.ts';
 
 export type Benefit = 'Level' | 'Graded' | 'Return of premium' | 'Guaranteed' | 'Term' | 'Indexed universal life' | 'Other';
 
@@ -183,6 +184,8 @@ export interface ClientData {
   rateClass?: string;
   billing?: string;
   medications?: string[];
+  /** What the carrier's application asks beyond the quote. */
+  details?: ClientDetails;
 }
 
 export interface LastQuote {
@@ -293,6 +296,9 @@ export interface Handoff {
   weightLb: number;
   coverage: number; // dollars
   plan: { carrier: string; name: string } | null;
+  /** How often the client pays, as chosen on the plans page. */
+  payEvery?: PayMode;
+  details?: ClientDetails;
 }
 
 // ---- Forms the agent builds and sends to clients ----

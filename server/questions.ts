@@ -5,6 +5,7 @@ import {
   healthKey, isBlocked, isElsewhere, isHealth, isKey, isTopic, plain, redact,
   type LearnedQuestion, type Matched, type MatchResult, type PageQuestion, type Topic,
 } from '../shared/questions.ts';
+import { detailTopic, isYesNo } from '../shared/details.ts';
 import { AiLimitError, type Reading } from './ai.ts';
 import { topicFromForms } from './formWordings.ts';
 
@@ -90,13 +91,17 @@ export async function matchQuestions(host: string, questions: PageQuestion[], me
   const open = questions.filter((q) => !isBlocked(whole(q)));
   const seen = await memory.getQuestions([...new Set(open.flatMap((q) => (health(q) ? [keyOf(q)] : [keyOf(q), wordingKey(q)])))]);
 
+  const sameQuestion = (meaning: LearnedQuestion['health'], q: PageQuestion) => {
+    const key = healthKey(meaning, whole(q));
+    return key && meaning ? { healthKey: key, health: meaning } : { healthKey: `text:${keyOf(q)}` };
+  };
   const found = new Map<string, Matched>();
   const unknown: PageQuestion[] = [];
   const fromMemory = (q: PageQuestion, m: Pick<LearnedQuestion, 'topic' | 'status' | 'health' | 'source'>, source: Matched['source']): Matched => ({
     id: q.id, topic: m.topic, source,
     status: m.topic === 'other' && m.source === 'ai' ? 'unknown' : m.status,
     // Without a reading we can fully trust, only the very same words count as the same question.
-    ...(m.topic === 'health' ? { healthKey: healthKey(m.health, whole(q)) ?? `text:${keyOf(q)}` } : {}),
+    ...(m.topic === 'health' ? sameQuestion(m.health, q) : {}),
   });
 
   for (const q of questions) {
@@ -108,11 +113,13 @@ export async function matchQuestions(host: string, questions: PageQuestion[], me
     const elsewhere = isElsewhere(whole(q));
     const usable = (topic: Topic | null | undefined) => (topic && !(isKey(topic) && elsewhere) ? topic : null);
     const reworded = health(q) ? null : usable(seen.get(wordingKey(q))?.topic);
-    const common = health(q) ? null : (otherPerson(q) ?? usable(topicFromForms(q.label)));
+    const common = health(q) ? null : (detailTopic(q) ?? otherPerson(q) ?? usable(topicFromForms(q.label)));
     if (saved?.status === 'confirmed') found.set(q.id, fromMemory(q, saved, 'memory'));
     else if (q.rule && !health(q)) found.set(q.id, { id: q.id, topic: q.rule, status: 'confirmed', source: 'rule' });
     else if (saved) found.set(q.id, fromMemory(q, saved, 'memory'));
     else if (reworded) found.set(q.id, { id: q.id, topic: reworded, status: 'suggested', source: 'memory' });
+    // "Email" and "ZIP code" can only mean one thing. A yes or no question is worth a look the first time.
+    else if (!health(q) && detailTopic(q) && !isYesNo(q.options)) found.set(q.id, { id: q.id, topic: detailTopic(q), status: 'confirmed', source: 'rule' });
     else if (common) found.set(q.id, { id: q.id, topic: common, status: 'suggested', source: 'forms' });
     else unknown.push(q);
   }
